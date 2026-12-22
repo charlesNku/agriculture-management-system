@@ -1,0 +1,518 @@
+const STORAGE_KEY = "agricollect_mvp_v1";
+
+const roles = {
+  admin: "System Administrator",
+  manager: "Cooperative Manager",
+  officer: "Collection Officer",
+  inspector: "Quality Inspector",
+  storekeeper: "Storekeeper",
+  finance: "Finance Officer",
+  transport: "Transport Officer",
+  farmer: "Farmer",
+  buyer: "Buyer"
+};
+
+const seed = {
+  users: [
+    {id:"u1",name:"Jean Manager",email:"manager@agricollect.rw",password:"demo123",role:"manager",active:true},
+    {id:"u2",name:"Alice Admin",email:"admin@agricollect.rw",password:"demo123",role:"admin",active:true},
+    {id:"u3",name:"Eric Officer",email:"officer@agricollect.rw",password:"demo123",role:"officer",active:true},
+    {id:"u4",name:"Claire Inspector",email:"inspector@agricollect.rw",password:"demo123",role:"inspector",active:true},
+    {id:"u5",name:"David Store",email:"store@agricollect.rw",password:"demo123",role:"storekeeper",active:true},
+    {id:"u6",name:"Fiona Finance",email:"finance@agricollect.rw",password:"demo123",role:"finance",active:true},
+    {id:"u7",name:"Peter Transport",email:"transport@agricollect.rw",password:"demo123",role:"transport",active:true},
+    {id:"u8",name:"Mukamana Jane",email:"farmer@agricollect.rw",password:"demo123",role:"farmer",farmerId:"f1",active:true},
+    {id:"u9",name:"Kigali Foods Ltd",email:"buyer@agricollect.rw",password:"demo123",role:"buyer",buyerId:"b1",active:true}
+  ],
+  farmers: [
+    {id:"f1",code:"F001",name:"Mukamana Jane",phone:"0788123456",district:"Huye",sector:"Tumba",village:"Kamonyi",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
+    {id:"f2",code:"F002",name:"Niyonzima Eric",phone:"0788234567",district:"Musanze",sector:"Muhoza",village:"Kabona",centre:"Musanze North",crops:"Maize, Beans",status:"Active"},
+    {id:"f3",code:"F003",name:"Uwimana Grace",phone:"0788345678",district:"Rubavu",sector:"Gisenyi",village:"Nyamyumba",centre:"Rubavu West",crops:"Vegetables",status:"Active"},
+    {id:"f4",code:"F004",name:"Habimana Paul",phone:"0788456789",district:"Huye",sector:"Ngoma",village:"Kigoma",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
+    {id:"f5",code:"F005",name:"Kamanzi Alice",phone:"0788567890",district:"Nyagatare",sector:"Rwempasha",village:"Nyagatare",centre:"Nyagatare East",crops:"Maize",status:"Active"}
+  ],
+  centres: [
+    {id:"c1",name:"Huye Central",district:"Huye",capacity:50000,occupied:19000,active:true},
+    {id:"c2",name:"Musanze North",district:"Musanze",capacity:40000,occupied:8400,active:true},
+    {id:"c3",name:"Rubavu West",district:"Rubavu",capacity:30000,occupied:4200,active:true},
+    {id:"c4",name:"Nyagatare East",district:"Nyagatare",capacity:35000,occupied:0,active:true}
+  ],
+  deliveries: [
+    {id:"d1",receipt:"RC-2026-001",farmerId:"f1",farmerCode:"F001",farmerName:"Mukamana Jane",crop:"Irish potatoes",variety:"Kinigi",centre:"Huye Central",gross:220,container:20,net:200,accepted:190,rejected:10,grade:"A",price:500,amount:95000,paid:60000,status:"Confirmed",date:"2026-12-21",inspected:true},
+    {id:"d2",receipt:"RC-2026-002",farmerId:"f2",farmerCode:"F002",farmerName:"Niyonzima Eric",crop:"Maize",variety:"Hybrid",centre:"Musanze North",gross:510,container:25,net:485,accepted:470,rejected:15,grade:"A",price:450,amount:211500,paid:100000,status:"Confirmed",date:"2026-12-20",inspected:true},
+    {id:"d3",receipt:"RC-2026-003",farmerId:"f3",farmerCode:"F003",farmerName:"Uwimana Grace",crop:"Vegetables",variety:"Cabbage",centre:"Rubavu West",gross:330,container:30,net:300,accepted:285,rejected:15,grade:"B",price:350,amount:99750,paid:99750,status:"Confirmed",date:"2026-12-19",inspected:true}
+  ],
+  batches: [
+    {id:"bch1",number:"BCH-2026-001",deliveryId:"d1",farmer:"Mukamana Jane",crop:"Irish potatoes",grade:"A",quantity:190,reserved:0,dispatched:0,available:190,centre:"Huye Central",date:"2026-12-21"},
+    {id:"bch2",number:"BCH-2026-002",deliveryId:"d2",farmer:"Niyonzima Eric",crop:"Maize",grade:"A",quantity:470,reserved:0,dispatched:0,available:470,centre:"Musanze North",date:"2026-12-20"},
+    {id:"bch3",number:"BCH-2026-003",deliveryId:"d3",farmer:"Uwimana Grace",crop:"Vegetables",grade:"B",quantity:285,reserved:0,dispatched:0,available:285,centre:"Rubavu West",date:"2026-12-19"}
+  ],
+  schedules: [
+    {id:"s1",farmerId:"f1",farmer:"Mukamana Jane",crop:"Irish potatoes",expected:200,centre:"Huye Central",date:"2026-12-23",time:"08:00",status:"Scheduled"},
+    {id:"s2",farmerId:"f2",farmer:"Niyonzima Eric",crop:"Maize",expected:500,centre:"Musanze North",date:"2026-12-24",time:"09:30",status:"Scheduled"},
+    {id:"s3",farmerId:"f4",farmer:"Habimana Paul",crop:"Irish potatoes",expected:300,centre:"Huye Central",date:"2026-12-25",time:"10:00",status:"Scheduled"}
+  ],
+  payments: [
+    {id:"p1",deliveryId:"d1",farmer:"Mukamana Jane",amount:60000,date:"2026-12-21",method:"Cash",reference:"CSH-001"},
+    {id:"p2",deliveryId:"d2",farmer:"Niyonzima Eric",amount:100000,date:"2026-12-20",method:"Bank transfer",reference:"BK-8821"},
+    {id:"p3",deliveryId:"d3",farmer:"Uwimana Grace",amount:99750,date:"2026-12-19",method:"Mobile money",reference:"MM-5512"}
+  ],
+  buyers: [{id:"b1",name:"Kigali Foods Ltd",phone:"0789001122",email:"buyer@agricollect.rw",district:"Kigali"}],
+  orders: [
+    {id:"o1",number:"ORD-2026-001",buyerId:"b1",buyer:"Kigali Foods Ltd",crop:"Irish potatoes",grade:"A",quantity:100,status:"Pending",date:"2026-12-21"},
+    {id:"o2",number:"ORD-2026-002",buyerId:"b1",buyer:"Musanze Market",crop:"Maize",grade:"A",quantity:200,status:"Approved",date:"2026-12-20"}
+  ],
+  dispatches: [],
+  notifications: [
+    {id:"n1",title:"Storage capacity warning",text:"Huye Central is at 38% capacity",time:"15 min ago",type:"warning"},
+    {id:"n2",title:"Payment outstanding",text:"Mukamana Jane has RWF 35,000 pending",time:"1 hour ago",type:"warning"},
+    {id:"n3",title:"Upcoming collection",text:"3 collections are scheduled for tomorrow",time:"2 hours ago",type:"info"}
+  ],
+  losses: [],
+  activity: [
+    {id:"a1",text:"Delivery RC-2026-001 confirmed",user:"Eric Officer",time:"2026-12-21 10:32"},
+    {id:"a2",text:"Payment of RWF 60,000 recorded",user:"Fiona Finance",time:"2026-12-21 11:05"},
+    {id:"a3",text:"Buyer order ORD-2026-001 created",user:"Kigali Foods Ltd",time:"2026-12-21 12:10"}
+  ],
+  prices: [
+    {id:"pr1",crop:"Irish potatoes",grade:"A",price:500,status:"Approved",date:"2026-12-20"},
+    {id:"pr2",crop:"Maize",grade:"A",price:450,status:"Approved",date:"2026-12-20"},
+    {id:"pr3",crop:"Vegetables",grade:"B",price:350,status:"Approved",date:"2026-12-18"}
+  ]
+};
+
+function loadDb() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved) { localStorage.setItem(STORAGE_KEY, JSON.stringify(seed)); return structuredClone(seed); }
+  return JSON.parse(saved);
+}
+function saveDb() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+let db = loadDb();
+let session = null;
+let currentPage = "dashboard";
+
+const navByRole = {
+  manager:["dashboard","farmers","deliveries","stock","payments","orders","reports","users"],
+  admin:["dashboard","users","centres","reports"],
+  officer:["dashboard","farmers","schedules","deliveries"],
+  inspector:["dashboard","inspections","deliveries"],
+  storekeeper:["dashboard","stock","dispatches","schedules"],
+  finance:["dashboard","payments","deliveries","reports"],
+  transport:["dashboard","dispatches","orders"],
+  farmer:["dashboard","mydeliveries","myschedule","mypayments"],
+  buyer:["dashboard","produce","myorders"]
+};
+const navLabels = {
+  dashboard:["Dashboard","&#9638;"], farmers:["Farmers","&#9787;"], schedules:["Schedules","&#9716;"],
+  deliveries:["Deliveries","&#9878;"], inspections:["Inspections","&#10003;"], stock:["Stock & Batches","&#9633;"],
+  payments:["Payments","&#36;"], orders:["Buyer Orders","&#9745;"], dispatches:["Dispatch","&#128666;"],
+  reports:["Reports","&#9783;"], users:["Users & Centres","&#9881;"], centres:["Collection Centres","&#8962;"],
+  mydeliveries:["My Deliveries","&#9878;"], myschedule:["My Schedule","&#9716;"], mypayments:["My Payments","&#36;"],
+  produce:["Available Produce","&#127806;"], myorders:["My Orders","&#9745;"]
+};
+
+function money(n) { return "RWF " + Number(n || 0).toLocaleString("en-US"); }
+function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"})[c]); }
+function toast(message) {
+  const el=document.createElement("div"); el.className="toast"; el.textContent=message;
+  document.getElementById("toastRoot").appendChild(el);
+  setTimeout(()=>el.remove(),3000);
+}
+function addActivity(text) {
+  db.activity.unshift({id:"a"+Date.now(),text,user:session?.name||"System",time:new Date().toISOString().slice(0,16).replace("T"," ")});
+  saveDb();
+}
+function statusClass(status) {
+  if(/confirmed|approved|paid|active|delivered|dispatched/i.test(status)) return "green";
+  if(/pending|scheduled|partial|preparing/i.test(status)) return "orange";
+  if(/rejected|cancelled|missed/i.test(status)) return "red";
+  return "blue";
+}
+
+function init() {
+  const demo=document.getElementById("demoAccounts");
+  demo.innerHTML=Object.keys(roles).map(r=>{
+    const u=db.users.find(x=>x.role===r);
+    return u ? `<button class="demo-account" data-email="${u.email}" type="button">${escapeHtml(roles[r])}</button>`:"";
+  }).join("");
+  demo.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    document.getElementById("loginEmail").value=b.dataset.email;
+    document.getElementById("loginPassword").value="demo123";
+  });
+  document.getElementById("togglePassword").onclick=()=>{
+    const p=document.getElementById("loginPassword"); p.type=p.type==="password"?"text":"password";
+  };
+  document.getElementById("loginForm").onsubmit=e=>{
+    e.preventDefault();
+    const email=document.getElementById("loginEmail").value.trim().toLowerCase();
+    const pw=document.getElementById("loginPassword").value;
+    const u=db.users.find(x=>x.email.toLowerCase()===email&&x.password===pw&&x.active);
+    if(!u){document.getElementById("loginError").textContent="Invalid email or password.";return;}
+    session=u; startApp();
+  };
+  document.getElementById("logoutBtn").onclick=()=>{session=null;document.getElementById("app").classList.add("hidden");document.getElementById("loginScreen").classList.remove("hidden");};
+  document.getElementById("menuBtn").onclick=()=>document.getElementById("sidebar").classList.toggle("open");
+  document.getElementById("notificationBtn").onclick=renderNotifications;
+  document.getElementById("globalSearch").oninput=globalSearch;
+}
+
+function startApp() {
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("headerName").textContent=session.name;
+  document.getElementId=document.getElementById;
+  document.getElementById("headerRole").textContent=roles[session.role];
+  document.getElementById("headerAvatar").textContent=session.name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();
+  renderNav(); renderPage("dashboard");
+}
+function renderNav() {
+  const nav=document.getElementById("mainNav");
+  nav.innerHTML=(navByRole[session.role]||["dashboard"]).map(k=>{
+    const [label,icon]=navLabels[k];
+    return `<button class="nav-item ${currentPage===k?"active":""}" data-page="${k}"><span class="nav-icon">${icon}</span><span>${label}</span></button>`;
+  }).join("");
+  nav.queryState=nav.querySelectorAll;
+  nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{renderPage(b.dataset.page);document.getElementById("sidebar").classList.remove("open");});
+  document.getElementById("notificationCount").textContent=db.notifications.length;
+}
+function renderPage(page) {
+  currentPage=page; renderNav();
+  const content=document.getElementById("pageContent");
+  const renderers={dashboard, farmers, schedules, deliveries, inspections, stock, payments, orders, dispatches, reports, users, centres, mydeliveries, myschedule, mypayments, produce, myorders};
+  content.innerHTML=(renderers[page]||dashboard)();
+  bindPageActions(page);
+}
+function pageHeader(title,subtitle,actions="") {
+  return `<div class="page-header"><div><h2>${title}</h2><p>${subtitle}</p></div><div class="header-actions">${actions}</div></div>`;
+}
+function metric(title,value,icon,foot="") {
+  return `<article class="metric-card"><div class="metric-top"><span>${title}</span><span class="metric-icon">${icon}</span></div><div class="metric-value">${value}</div><div class="metric-foot">${foot}</div></article>`;
+}
+function dashboard() {
+  if(session.role==="farmer") return farmerDashboard();
+  if(session.role==="buyer") return buyerDashboard();
+  const accepted=db.deliveries.reduce((a,d)=>a+d.accepted,0);
+  const rejected=db.deliveries.reduce((a,d)=>a+d.rejected,0);
+  const stock=db.batches.reduce((a,b)=>a+b.available,0);
+  const outstanding=db.deliveries.reduce((a,d)=>a+(d.amount-d.paid),0);
+  const pendingOrders=db.orders.filter(o=>o.status==="Pending").length;
+  let cards=`${metric("Registered farmers",db.farmers.length,"&#9787;",'<span class="positive">+3</span> this month')}
+  ${metric("Active centres",db.centres.filter(c=>c.active).length,"&#8962","All operating")}
+  ${metric("Produce collected",accepted+" kg","&#9878;",'<span class="positive">+12%</span> this month')}
+  ${metric("Available stock",stock.toLocaleString()+" kg","&#9633;","Across all centres")}`;
+  cards+=`${metric("Pending payments",money(outstanding),"&#36;", "Across open deliveries")}
+  ${metric("Pending buyer orders",pendingOrders,"&#9745;", "Awaiting approval")}
+  ${metric("Rejected / lost",(rejected+db.losses.reduce((a,l)=>a+l.quantity,0))+" kg","&#9888;", "This month")}
+  ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}`;
+  return pageHeader("Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
+    `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
+  `<div class="cards-grid">${cards}</div>
+  <div class="dashboard-grid">
+    <section class="panel"><div class="panel-header"><div><h3>Collection trends</h3><p>Monthly accepted produce</p></div></div><div class="panel-body">
+      <div class="chart-bars">${[42,68,54,82,76,93].map((h,i)=>`<div class="bar-group"><div class="bar" style="height:${h}%"></div><div class="bar light" style="height:${Math.max(20,h-18)}%"></div><span class="bar-label">${["Jul","Aug","Sep","Oct","Nov","Dec"][i]}</span></div>`).join("")}</div>
+      <div class="chart-legend"><span><i class="legend-dot" style="background:#31865a"></i>Accepted</span><span><i class="legend-dot" style="background:#9dc6ad"></i>Expected</span></div>
+    </div></section>
+    <section class="panel"><div class="panel-header"><div><h3>Alerts & notifications</h3><p>Items requiring attention</p></div></div><div class="alert-list">${db.notifications.slice(0,4).map(n=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.text)}</p></div><time>${escapeHtml(n.time)}</time></div>`).join("")}</div></section>
+  </div>
+  <section class="panel"><div class="panel-header"><div><h3>Recent activity</h3><p>Latest system transactions</p></div></div><div class="table-wrap"><table><thead><tr><th>Activity</th><th>User</th><th>Date & time</th></tr></thead><tbody>${db.activity.slice(0,6).map(a=>`<tr><td>${escapeHtml(a.text)}</td><td>${escapeHtml(a.user)}</td><td>${escapeHtml(a.time)}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+function farmerDashboard() {
+  const ds=db.deliveries.filter(d=>d.farmerId==="f1");
+  return pageHeader("My farm dashboard","Personal collection and payment overview")+
+  `<div class="cards-grid">${metric("My deliveries",ds.length,"&#9878;","This year")}
+  ${metric("Collected",ds.reduce((a,d)=>a+d.accepted,0)+" kg","&#127806;","Accepted produce")}
+  ${metric("Amount outstanding",money(ds.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Unpaid balance")}
+  ${metric("Next collection",db.schedules.find(s=>s.farmerId==="f1")?.date||"None","&#9716;","Upcoming")}</div>
+  <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
+}
+function buyerDashboard() {
+  const os=db.orders.filter(o=>o.buyerId==="b1");
+  const stock=db.batches.reduce((a,b)=>a+b.available,0);
+  return pageHeader("Buyer dashboard","Browse produce and track your orders")+
+  `<div class="cards-grid">${metric("Available produce",stock+" kg","&#127806;","Ready to order")}
+  ${metric("My orders",os.length,"&#9745;","All time")}
+  ${metric("Pending",os.filter(o=>o.status==="Pending").length,"&#9716;","Awaiting approval")}
+  ${metric("Approved",os.filter(o=>o.status==="Approved").length,"&#10003;","Reserved")}</div>
+  <section class="panel"><div class="panel-header"><h3>Available stock</h3></div><div class="table-wrap">${stockTable(db.batches.filter(b=>b.available>0))}</div></section>`;
+}
+ 
+function farmers() {
+  return pageHeader("Farmer management","Register and manage cooperative farmers",
+    `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
+  <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
+  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>Location</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${f.code}</strong></td><td>${escapeHtml(f.name)}</td><td>${f.phone}</td><td>${f.district}, ${f.sector}</td><td>${f.centre}</td><td>${f.crops}</td><td><span class="status green">${f.status}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${f.id}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`;
+}
+function deliveryTable(rows) {
+  if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
+  return `<table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net kg</th><th>Accepted</th><th>Rejected</th><th>Amount due</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td><strong>${d.receipt}</strong></td><td>${d.farmerName}</td><td>${d.crop}</td><td>${d.net}</td><td>${d.accepted}</td><td>${d.rejected}</td><td>${money(d.amount)}</td><td><span class="status ${statusClass(d.status)}">${d.status}</span></td><td><button class="table-action" data-action="receipt" data-id="${d.id}">Receipt</button></td></tr>`).join("")}</tbody></table>`;
+}
+function deliveries() {
+  const visible=session.role==="farmer"?db.deliveries.filter(d=>d.farmerId===session.farmerId):db.deliveries;
+  return pageHeader("Produce deliveries","Record weights and confirm produce collections",
+    `<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Delivery records</h3></div><div class="panel-body"><div class="toolbar"><input id="deliverySearch" placeholder="Search receipt or farmer"><select id="deliveryStatus"><option value="">All statuses</option><option>Confirmed</option><option>Awaiting inspection</option></select></div><div class="table-wrap">${deliveryTable(visible)}</div></div></section>`;
+}
+function inspections() {
+  const pending=db.deliveries.filter(d=>!d.inspected);
+  return pageHeader("Quality inspections","Inspect weighed deliveries and approve accepted quantities",
+    `<button class="primary-btn" data-action="openModal" data-modal="inspection">+ Inspect delivery</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Inspection queue</h3><span class="status orange">${pending.length} waiting</span></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net weight</th><th>Accepted</th><th>Rejected</th><th>Grade</th><th>Status</th></tr></thead><tbody>${db.deliveries.map(d=>`<tr><td>${d.receipt}</td><td>${d.farmerName}</td><td>${d.crop}</td><td>${d.net} kg</td><td>${d.accepted||"-"}</td><td>${d.rejected||"-"}</td><td>${d.grade||"-"}</td><td><span class="status ${d.inspected?"green":"orange"}">${d.inspected?"Inspected":"Awaiting"}</span></td></tr>`).join("")}</tbody></table></div></div></section>`;
+}
+function stockTable(rows) {
+  if(!rows.length) return `<div class="empty-state">No available produce</div>`;
+  return `<table><thead><tr><th>Batch</th><th>Crop</th><th>Grade</th><th>Farmer</th><th>Centre</th><th>Available</th><th>Reserved</th><th></th></tr></thead><tbody>${rows.map(b=>`<tr><td><strong>${b.number}</strong></td><td>${b.crop}</td><td>${b.grade}</td><td>${b.farmer}</td><td>${b.centre}</td><td>${b.available} kg</td><td>${b.reserved||0} kg</td><td><button class="table-action" data-action="batch" data-id="${b.id}">Trace</button></td></tr>`).join("")}</tbody></table>`;
+}
+function stock() {
+  return pageHeader("Stock & batch tracking","Trace produce by batch, location and farmer",
+    `<button class="secondary-btn" data-action="openModal" data-modal="loss">Record loss</button>`)+
+  `<div class="cards-grid">${metric("Available stock",db.batches.reduce((a,b)=>a+b.available,0)+" kg","&#9633;","Ready for dispatch")}
+  ${metric("Reserved stock",db.batches.reduce((a,b)=>a+(b.reserved||0),0)+" kg","&#9745;","Approved orders")}
+  ${metric("Dispatched",db.batches.reduce((a,b)=>a+(b.dispatched||0),0)+" kg","&#128666;","All time")}
+  ${metric("Produce losses",db.losses.reduce((a,l)=>a+l.quantity,0)+" kg","&#9888;","Recorded losses")}</div>
+  <section class="panel"><div class="panel-header"><h3>Produce batches</h3></div><div class="panel-body"><div class="table-wrap">${stockTable(db.batches)}</div></div></section>`;
+}
+function schedules() {
+  return pageHeader("Collection schedules","Coordinate farmers and collection dates",
+    `<button class="primary-btn" data-action="openModal" data-modal="schedule">+ Schedule collection</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Upcoming collections</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Farmer</th><th>Crop</th><th>Expected</th><th>Centre</th><th>Status</th></tr></thead><tbody>${db.schedules.map(s=>`<tr><td>${s.date}</td><td>${s.time}</td><td>${s.farmer}</td><td>${s.crop}</td><td>${s.expected} kg</td><td>${s.centre}</td><td><span class="status ${statusClass(s.status)}">${s.status}</span></td></tr>`).join("")}</tbody></table></div></div></section>`;
+}
+function payments() {
+  const visible=session.role==="farmer"?db.deliveries.filter(d=>d.farmerId===session.farmerId):db.deliveries;
+  return pageHeader("Farmer payments","Record payments and track outstanding balances",
+    `<button class="primary-btn" data-action="openModal" data-modal="payment">+ Record payment</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Delivery balances</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Receipt</th><th>Amount due</th><th>Paid</th><th>Outstanding</th><th>Status</th><th></th></tr></thead><tbody>${visible.map(d=>{const out=d.amount-d.paid,status=out<=0?"Fully paid":d.paid>0?"Partially paid":"Unpaid";return `<tr><td>${d.farmerName}</td><td>${d.receipt}</td><td>${money(d.amount)}</td><td>${money(d.paid)}</td><td><strong>${money(out)}</strong></td><td><span class="status ${statusClass(status)}">${status}</span></td><td><button class="table-action" data-action="statement" data-id="${d.id}">Statement</button></td></tr>`}).join("")}</tbody></table></div></div></section>`;
+}
+function mypayments(){return payments();}
+function mydeliveries(){return deliveries();}
+function myschedule(){return schedules().replace("Schedule collection","View schedule");}
+
+function orders() {
+  const visible=session.role==="buyer"?db.orders.filter(o=>o.buyerId===session.buyerId):db.orders;
+  return pageHeader("Buyer orders","Review, approve and track buyer orders",
+    `<button class="primary-btn" data-action="openModal" data-modal="order">+ Create order</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>All buyer orders</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Buyer</th><th>Crop</th><th>Grade</th><th>Quantity</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody>${visible.map(o=>`<tr><td><strong>${o.number}</strong></td><td>${o.buyer}</td><td>${o.crop}</td><td>${o.grade}</td><td>${o.quantity} kg</td><td>${o.date}</td><td><span class="status ${statusClass(o.status)}">${o.status}</span></td><td>${o.status==="Pending"?`<button class="table-action" data-action="approveOrder" data-id="${o.id}">Approve</button> <button class="table-action" data-action="rejectOrder" data-id="${o.id}">Reject</button>`:"-"}</td></tr>`).join("")}</tbody></table></div></div></section>`;
+}
+function myorders(){return orders();}
+function produce(){
+  return pageHeader("Available produce","Produce ready for purchase")+
+  `<section class="panel"><div class="panel-header"><h3>Available stock</h3><button class="primary-btn" data-action="openModal" data-modal="order">Place order</button></div><div class="panel-body"><div class="table-wrap">${stockTable(db.batches.filter(b=>b.available>0))}</div></div></section>`;
+}
+function dispatches(){
+  return pageHeader("Dispatch management","Assign transport and confirm buyer deliveries",
+    `<button class="primary-btn" data-action="openModal" data-modal="dispatch">+ Schedule dispatch</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Dispatch schedules</h3></div><div class="panel-body"><div class="table-wrap">${db.dispatches.length?`<table><thead><tr><th>Dispatch</th><th>Order</th><th>Vehicle</th><th>Quantity</th><th>Departure</th><th>Status</th></tr></thead><tbody>${db.dispatches.map(d=>`<tr><td>${d.number}</td><td>${d.order}</td><td>${d.vehicle}</td><td>${d.quantity} kg</td><td>${d.departure}</td><td><span class="status ${statusClass(d.status)}">${d.status}</span></td></tr>`).join("")}</tbody></table>`:`<div class="empty-state">No dispatches scheduled yet</div>`}</div></div></section>`;
+}
+function reports(){
+  return pageHeader("Reports & analytics","Filter, review and export cooperative performance",
+    `<button class="secondary-btn" data-action="exportCsv" data-report="deliveries">Export CSV</button><button class="primary-btn" data-action="exportPdf" data-report="deliveries">Print PDF</button>`)+
+  `<div class="panel"><div class="panel-body"><div class="toolbar"><input type="date" value="2026-12-01"><input type="date" value="2026-12-31"><select><option>All crops</option><option>Irish potatoes</option><option>Maize</option></select><select><option>All centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div></div></div>
+  <div class="cards-grid">${metric("Collected",db.deliveries.reduce((a,d)=>a+d.accepted,0)+" kg","&#9878;","Accepted")
+  }${metric("Rejected",db.deliveries.reduce((a,d)=>a+d.rejected,0)+" kg","&#9888;","Inspected")}
+  ${metric("Sales",money(db.orders.filter(o=>o.status==="Approved").reduce((a,o)=>a+o.quantity*400,0)),"&#36;","Approved orders")}
+  ${metric("Outstanding",money(db.deliveries.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Farmer balances")}</div>
+  <section class="panel"><div class="panel-header"><h3>Produce collection by crop</h3></div><div class="panel-body"><div class="chart-bars">${["Irish potatoes","Maize","Vegetables","Beans"].map((c,i)=>{const h=[85,62,38,28][i];return `<div class="bar-group"><div class="bar" style="height:${h}%"></div><span class="bar-label">${c}</span></div>`}).join("")}</div></div></section>`;
+}
+function users(){
+  return pageHeader("Users & system settings","Manage accounts, roles and collection centres",
+    `<button class="primary-btn" data-action="openModal" data-modal="user">+ Add user</button>`)+
+  `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Staff accounts</h3></div><div class="panel-body table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Status</th></tr></thead><tbody>${db.users.map(u=>`<tr><td>${u.name}</td><td>${roles[u.role]}</td><td>${u.email}</td><td><span class="status ${u.active?"green":"red"}">${u.active?"Active":"Inactive"}</span></td></tr>`).join("")}</tbody></table></div></section>
+  <section class="panel"><div class="panel-header"><h3>Collection centres</h3><button class="table-action" data-action="openModal" data-modal="centre">+ Add</button></div><div class="panel-body table-wrap"><table><thead><tr><th>Centre</th><th>District</th><th>Capacity</th><th>Usage</th></tr></thead><tbody>${db.centres.map(c=>{const pct=Math.round(c.occupied/c.capacity*100);return `<tr><td>${c.name}</td><td>${c.district}</td><td>${c.capacity.toLocaleString()} kg</td><td><div class="stock-meter"><span style="width:${pct}%"></span></div><small>${pct}%</small></td></tr>`}).join("")}</tbody></table></div></section></div>`;
+}
+function centres(){return users();}
+
+function openModal(type,id){
+  let title="",body="",footer="";
+  if(type==="farmer"){
+    title="Register farmer";
+    body=`<div class="form-grid"><div class="field"><label>Farmer name *</label><input id="mName" required></div><div class="field"><label>Phone number *</label><input id="mPhone" required></div><div class="field"><label>District *</label><input id="mDistrict" required></div><div class="field"><label>Sector *</label><input id="mSector" required></div><div class="field"><label>Village *</label><input id="mVillage" required></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
+  }else if(type==="delivery"){
+    title="Record produce delivery";
+    body=`<div class="form-grid"><div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
+  }else if(type==="inspection"){
+    title="Record quality inspection";
+    body=`<div class="form-grid"><div class="field"><label>Delivery *</label><select id="mDelivery">${db.deliveries.map(d=>`<option value="${d.id}">${d.receipt} - ${d.farmerName}</option>`).join("")}</select></div><div class="field"><label>Quality grade *</label><select id="mGrade"><option>A</option><option>B</option><option>C</option></select></div><div class="field"><label>Accepted weight (kg) *</label><input id="mAccepted" type="number" min="0" value="190"></div><div class="field"><label>Rejected weight (kg) *</label><input id="mRejected" type="number" min="0" value="10"></div><div class="field"><label>Rejection reason</label><textarea id="mReason" placeholder="Required when rejected weight is above zero"></textarea></div><div class="field"><label>Net weight reference (kg)</label><input id="mNetRef" type="number" readonly></div></div>`;
+  }else if(type==="payment"){
+    title="Record farmer payment";
+    body=`<div class="form-grid"><div class="field"><label>Delivery *</label><select id="mDelivery">${db.deliveries.map(d=>`<option value="${d.id}">${d.receipt} - ${d.farmerName}</option>`).join("")}</select></div><div class="field"><label>Amount (RWF) *</label><input id="mAmount" type="number" min="1" value="35000"></div><div class="field"><label>Payment date *</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Method *</label><select id="mMethod"><option>Cash</option><option>Bank transfer</option><option>Mobile money</option></select></div><div class="field"><label>Reference number *</label><input id="mReference" value="PMT-${Date.now().toString().slice(-6)}"></div></div>`;
+  }else if(type==="order"){
+    title="Create buyer order";
+    body=`<div class="form-grid"><div class="field"><label>Buyer *</label><select id="mBuyer">${db.buyers.map(b=>`<option value="${b.id}">${b.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Grade *</label><select id="mGrade"><option>A</option><option>B</option><option>C</option></select></div><div class="field"><label>Quantity (kg) *</label><input id="mQuantity" type="number" min="1" value="100"></div></div>`;
+  }else if(type==="schedule"){
+    title="Schedule farmer collection";
+    body=`<div class="form-grid"><div class="field"><label>Farmer *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Expected quantity (kg)</label><input id="mQuantity" type="number" min="1" value="200"></div><div class="field"><label>Collection centre</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Date *</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Time *</label><input id="mTime" type="time" value="09:00"></div></div>`;
+  }else if(type==="dispatch"){
+    title="Schedule dispatch";
+    body=`<div class="form-grid"><div class="field"><label>Approved order *</label><select id="mOrder">${db.orders.filter(o=>o.status==="Approved").map(o=>`<option value="${o.id}">${o.number} - ${o.quantity} kg</option>`).join("")}</select></div><div class="field"><label>Batch *</label><select id="mBatch">${db.batches.map(b=>`<option value="${b.id}">${b.number} - ${b.available} kg available</option>`).join("")}</select></div><div class="field"><label>Vehicle *</label><select id="mVehicle"><option>RAA 101 A - Isuzu</option><option>RAB 205 B - Toyota</option></select></div><div class="field"><label>Dispatch quantity (kg) *</label><input id="mQuantity" type="number" min="1" value="100"></div><div class="field"><label>Departure date</label><input id="mDate" type="datetime-local" value="${new Date().toISOString().slice(0,16)}"></div></div>`;
+  }else if(type==="loss"){
+    title="Record produce loss";
+    body=`<div class="form-grid"><div class="field"><label>Batch *</label><select id="mBatch">${db.batches.map(b=>`<option value="${b.id}">${b.number} - ${b.available} kg</option>`).join("")}</select></div><div class="field"><label>Quantity (kg) *</label><input id="mQuantity" type="number" min="1"></div><div class="field"><label>Reason *</label><select id="mReason"><option>Spoilage</option><option>Damage</option><option>Pest infestation</option><option>Missing stock</option></select></div><div class="field"><label>Approval reference</label><input id="mApproval" value="MGR-${Date.now().toString().slice(-4)}"></div></div>`;
+  }else if(type==="user"){
+    title="Create staff account";
+    body=`<div class="form-grid"><div class="field"><label>Full name *</label><input id="mName"></div><div class="field"><label>Email *</label><input id="mEmail" type="email"></div><div class="field"><label>Role *</label><select id="mRole">${Object.keys(roles).map(r=>`<option value="${r}">${roles[r]}</option>`).join("")}</select></div><div class="field"><label>Password *</label><input id="mPassword" type="password" value="demo123"></div></div>`;
+  }else if(type==="centre"){
+    title="Register collection centre";
+    body=`<div class="form-grid"><div class="field"><label>Centre name *</label><input id="mName"></div><div class="field"><label>District *</label><input id="mDistrict"></div><div class="field"><label>Storage capacity (kg) *</label><input id="mCapacity" type="number" min="1"></div></div>`;
+  }
+  footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">Save</button>`;
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
+  if(type==="delivery"){const calc=()=>{const g=Number(document.getElementById("mGross").value||0),c=Number(document.getElementById("mContainer").value||0);document.getElementById("mNet").value=Math.max(0,g-c)};document.getElementById("mGross").oninput=calc;document.getElementById("mContainer").oninput=calc;calc();}
+  if(type==="inspection"){const d=db.deliveries.find(x=>x.id===document.getElementById("mDelivery").value);document.getElementById("mNetRef").value=d?.net||0;document.getElementById("mDelivery").onchange=e=>{const x=db.deliveries.find(y=>y.id===e.target.value);document.getElementById("mNetRef").value=x?.net||0;document.getElementById("mAccepted").value=x?.accepted||0;document.getElementById("mRejected").value=x?.rejected||0};}
+}
+function closeModal(){document.getElementById("modalRoot").innerHTML="";}
+
+function submitModal(type){
+  if(type==="farmer"){
+    if(!m("mName")||!m("mPhone"))return toast("Please complete required fields");
+    const code="F"+String(db.farmers.length+1).padStart(3,"0");
+    db.farmers.push({id:"f"+Date.now(),code,name:m("mName"),phone:m("mPhone"),district:m("mDistrict"),sector:m("mSector"),village:m("mVillage"),centre:m("mCentre"),crops:m("mCrops")||"Not recorded",status:"Active"});
+  }else if(type==="delivery"){
+    const gross=Number(m("mGross")),container=Number(m("mContainer")),net=gross-container;
+    if(gross<=0||container<0||net<=0)return toast("Gross weight must exceed container weight");
+    const f=db.farmers.find(x=>x.id===m("mFarmer"));
+    const count=db.deliveries.length+1,receipt="RC-2026-"+String(count).padStart(3,"0");
+    const d={id:"d"+Date.now(),receipt,farmerId:f.id,farmerCode:f.code,farmerName:f.name,crop:m("mCrop"),variety:m("mVariety"),centre:m("mCentre"),gross,container,net,accepted:0,rejected:0,grade:"",price:Number(db.prices.find(p=>p.crop===m("mCrop")&&p.status==="Approved")?.price||0),amount:0,paid:0,status:"Awaiting inspection",date:m("mDate"),inspected:false};
+    db.deliveries.unshift(d);
+  }else if(type==="inspection"){
+    const d=db.deliveries.find(x=>x.id===m("mDelivery")),accepted=Number(m("mAccepted")),rejected=Number(m("mRejected"));
+    if(accepted+rejected!==d.net)return toast(`Accepted + rejected must equal ${d.net} kg`);
+    if(rejected>0&&!m("mReason"))return toast("A rejection reason is required");
+    d.accepted=accepted;d.rejected=rejected;d.grade=m("mGrade");d.inspected=true;d.status="Confirmed";d.amount=accepted*d.price;
+    db.batches.unshift({id:"bch"+Date.now(),number:"BCH-2026-"+String(db.batches.length+1).padStart(3,"0"),deliveryId:d.id,farmer:d.farmerName,crop:d.crop,grade:d.grade,quantity:accepted,reserved:0,dispatched:0,available:accepted,centre:d.centre,date:d.date});
+  }else if(type==="payment"){
+    const d=db.deliveries.find(x=>x.id===m("mDelivery")),amount=Number(m("mAmount")),out=d.amount-d.paid;
+    if(amount<=0||amount>out)return toast(`Payment must be between RWF 1 and ${out.toLocaleString()}`);
+    if(db.payments.some(p=>p.reference===m("mReference")))return toast("This payment reference was already used");
+    d.paid+=amount;
+    db.payments.unshift({id:"p"+Date.now(),deliveryId:d.id,farmer:d.farmerName,amount,date:m("mDate"),method:m("mMethod"),reference:m("mReference")});
+  }else if(type==="order"){
+    const buyer=db.buyers.find(b=>b.id===m("mBuyer")),quantity=Number(m("mQuantity"));
+    const available=db.batches.filter(b=>b.crop===m("mCrop")&&b.grade===m("mGrade")).reduce((a,b)=>a+b.available-b.reserved,0);
+    if(quantity>available)return toast(`Only ${available} kg is currently available`);
+    db.orders.unshift({id:"o"+Date.now(),number:"ORD-2026-"+String(db.orders.length+1).padStart(3,"0"),buyerId:buyer.id,buyer:buyer.name,crop:m("mCrop"),grade:m("mGrade"),quantity,status:"Pending",date:new Date().toISOString().slice(0,10)});
+  }else if(type==="schedule"){
+    const f=db.farmers.find(x=>x.id===m("mFarmer"));
+    db.schedules.unshift({id:"s"+Date.now(),farmerId:f.id,farmer:f.name,crop:m("mCrop"),expected:Number(m("mQuantity")),centre:m("mCentre"),date:m("mDate"),time:m("mTime"),status:"Scheduled"});
+  }else if(type==="dispatch"){
+    const order=db.orders.find(o=>o.id===m("mOrder")),batch=db.batches.find(b=>b.id===m("mBatch")),qty=Number(m("mQuantity"));
+    if(order?.status!=="Approved")return toast("Only approved orders can be dispatched");
+    if(qty<=0||qty>batch.available)return toast("Dispatch quantity exceeds available batch stock");
+    batch.available-=qty;batch.dispatched=(batch.dispatched||0)+qty;batch.reserved=Math.max(0,(batch.reserved||0)-qty);
+    db.dispatches.unshift({id:"ds"+Date.now(),number:"DSP-"+String(db.dispatches.length+1).padStart(3,"0"),order:order.number,vehicle:m("mVehicle"),quantity:qty,departure:m("mDate"),status:"Departed"});
+  }else if(type==="loss"){
+    const b=db.batches.find(x=>x.id===m("mBatch")),qty=Number(m("mQuantity"));
+    if(qty<=0||qty>b.available)return toast("Loss quantity exceeds available stock");
+    b.available-=qty;
+    db.losses.unshift({id:"l"+Date.now(),batchId:b.id,batch:b.number,quantity:qty,reason:m("mReason"),approval:m("mApproval"),date:new Date().toISOString().slice(0,10)});
+  }else if(type==="user"){
+    if(!m("mName")||!m("mEmail")||db.users.some(u=>u.email===m("mEmail")))return toast("Name and a unique email are required");
+    db.users.push({id:"u"+Date.now(),name:m("mName"),email:m("mEmail"),password:m("mPassword"),role:m("mRole"),active:true});
+  }else if(type==="centre"){
+    if(!m("mName")||!m("mDistrict")||Number(m("mCapacity"))<=0)return toast("Complete all centre fields");
+    db.centres.push({id:"c"+Date.now(),name:m("mName"),district:m("mDistrict"),capacity:Number(m("mCapacity")),occupied:0,active:true});
+  }
+  saveDb();closeModal();addActivity(type==="delivery"?"New produce delivery recorded":`${type[0].toUpperCase()+type.slice(1)} transaction completed`);renderPage(currentPage);toast("Transaction saved successfully");
+}
+function m(id){const el=document.getElementById(id);return el?el.value.trim():null;}
+
+function bindPageActions(page){
+  document.querySelectorAll("[data-action]").forEach(el=>el.onclick=e=>{
+    const a=el.dataset.action;
+    if(a==="openModal")openModal(el.dataset.modal);
+    if(a==="closeModal")closeModal();
+    if(a==="submitModal")submitModal(el.dataset.type);
+    if(a==="approveOrder")approveOrder(el.dataset.id);
+    if(a==="rejectOrder")rejectOrder(el.dataset.id);
+    if(a==="receipt")showReceipt(el.dataset.id);
+    if(a==="statement")showStatement(el.dataset.id);
+    if(a==="batch")showBatch(el.dataset.id);
+    if(a==="farmerHistory")showFarmer(el.dataset.id);
+    if(a==="exportCsv")exportCsv(el.dataset.report||page);
+    if(a==="exportPdf")exportPdf(el.dataset.report||page);
+  });
+  if(document.getElementById("farmerSearch")){
+    document.getElementById("farmerSearch").oninput=filterFarmers;
+  }
+  if(document.getElementById("deliverySearch")){
+    document.getElementById("deliverySearch").oninput=()=>{
+      const q=document.getElementById("deliverySearch").value.toLowerCase();
+      document.querySelectorAll("#pageContent tbody tr").forEach(row=>{
+        row.style.display=row.textContent.toLowerCase().includes(q)?"":"none";
+      });
+    };
+  }
+}
+function filterFarmers(){
+  const q=document.getElementById("farmerSearch").value.toLowerCase();
+  document.querySelectorAll("#pageContent tbody tr").forEach(row=>{
+    row.style.display=row.textContent.toLowerCase().includes(q)?"":"none";
+  });
+}
+function approveOrder(id){
+  const o=db.orders.find(x=>x.id===id);
+  const matches=db.batches.filter(b=>b.crop===o.crop&&b.grade===o.grade);
+  const available=matches.reduce((a,b)=>a+b.available-b.reserved,0);
+  if(available<o.quantity)return toast(`Cannot approve: only ${available} kg available`);
+  let remaining=o.quantity;
+  matches.forRemaining=remaining;
+  for(const b of matches){
+    if(remaining<=0)break;
+    const free=b.available-b.reserved;
+    const take=Math.min(free,remaining);
+    b.reserved=(b.reserved||0)+take;remaining-=take;
+  }
+  o.status="Approved";o.approvedBy=session.name;
+  db.notifications.unshift({id:"n"+Date.now(),title:"Buyer order approved",text:`${o.number} reserved ${o.quantity} kg`,time:"Just now",type:"info"});
+  saveDb();addActivity(`Approved buyer order ${o.number}`);renderPage("orders");toast("Order approved and stock reserved");
+}
+function rejectOrder(id){
+  const o=db.orders.find(x=>x.id===id);o.status="Cancelled";
+  saveDb();addActivity(`Rejected buyer order ${o.number}`);renderPage("orders");toast("Order rejected");
+}
+function showReceipt(id){
+  const d=db.deliveries.find(x=>x.id===id);
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>Digital delivery receipt</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="receipt"><div class="receipt-head"><div><strong>AgriCollect Cooperative</strong><br><small>Rwanda Agricultural Collection</small></div><div><strong>${d.receipt}</strong><br><small>${d.date}</small></div></div><div class="receipt-grid"><div><span>Farmer</span><strong>${d.farmerName} (${d.farmerCode})</strong></div><div><span>Crop</span><strong>${d.crop}</strong></div><div><span>Net weight</span><strong>${d.net} kg</strong></div><div><span>Accepted</span><strong>${d.accepted} kg</strong></div><div><span>Rejected</span><strong>${d.rejected} kg</strong></div><div><span>Grade</span><strong>${d.grade||"-"}</strong></div><div><span>Price</span><strong>${money(d.price)} / kg</strong></div><div><span>Amount due</span><strong>${money(d.amount)}</strong></div></div><p><strong>Paid:</strong> ${money(d.paid)} &nbsp; <strong>Outstanding:</strong> ${money(d.amount-d.paid)}</p></div></div><div class="modal-footer"><button class="secondary-btn" data-action="closeModal">Close</button><button class="primary-btn" onclick="window.print()">Print / PDF</button></div></div></div>`;
+  bindPageActions(currentPage);
+}
+function showStatement(id){
+  const d=db.deliveries.find(x=>x.id===id),payments=db.payments.filter(p=>p.deliveryId===id);
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>Payment statement</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><h4>${d.farmerName} — ${d.receipt}</h4><p>Amount due: <strong>${money(d.amount)}</strong></p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr></thead><tbody>${payments.map(p=>`<tr><td>${p.date}</td><td>${p.method}</td><td>${p.reference}</td><td>${money(p.amount)}</td></tr>`).join("")}</tbody></table></div><p>Outstanding balance: <strong>${money(d.amount-d.paid)}</strong></p></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
+  bindPageActions(currentPage);
+}
+function showBatch(id){
+  const b=db.batches.find(x=>x.id===id),d=db.deliveries.find(x=>x.id===b.deliveryId);
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal small"><div class="modal-header"><h3>Batch traceability</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="receipt-grid"><div><span>Batch</span><strong>${b.number}</strong></div><div><span>Farmer</span><strong>${b.farmer}</strong></div><div><span>Crop / grade</span><strong>${b.crop} / ${b.grade}</strong></div><div><span>Centre</span><strong>${b.centre}</strong></div><div><span>Collection date</span><strong>${b.date}</strong></div><div><span>Receipt</span><strong>${d?.receipt||"-"}</strong></div><div><span>Available</span><strong>${b.available} kg</strong></div><div><span>Dispatched</span><strong>${b.dispatched||0} kg</strong></div></div></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
+  bindPageActions(currentPage);
+}
+function showFarmer(id){
+  const f=db.farmers.find(x=>x.id===id),ds=db.deliveries.filter(d=>d.farmerId===id);
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${f.code} — ${f.name}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><p>${f.phone} · ${f.village}, ${f.sector}, ${f.district}</p><div class="table-wrap">${deliveryTable(ds)}</div></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
+  bindPageActions(currentPage);
+}
+function renderNotifications(){
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal small"><div class="modal-header"><h3>Notifications</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="alert-list">${db.notifications.map(n=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${n.title}</strong><p>${n.text}</p></div></div>`).join("")}</div></div></div></div>`;
+  bindPageActions(currentPage);
+}
+function exportCsv(report){
+  let rows=[["Report","Value"]];
+  if(report==="deliveries")rows=[["Receipt","Farmer","Crop","Net kg","Accepted kg","Rejected kg","Amount due","Paid","Status"],...db.deliveries.map(d=>[d.receipt,d.farmerName,d.crop,d.net,d.accepted,d.rejected,d.amount,d.paid,d.status])];
+  else rows=[["Metric","Value"],["Farmers",db.farmers.length],["Accepted kg",db.deliveries.reduce((a,d)=>a+d.accepted,0)],["Available stock",db.batches.reduce((a,b)=>a+b.available,0)],["Outstanding",db.deliveries.reduce((a,d)=>a+d.amount-d.paid,0)]];
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=`agricollect-${report}-${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(url);toast("CSV report exported");
+}
+function exportPdf(){window.print();toast("Use Save as PDF in the print dialog");}
+function globalSearch(){
+  const q=document.getElementById("globalSearch").value.trim().toLowerCase();
+  if(!q)return;
+  if(db.farmers.some(f=>f.name.toLowerCase().includes(q)||f.code.toLowerCase().includes(q))){
+    const f=db.farmers.find(x=>x.name.toLowerCase().includes(q)||x.code.toLowerCase().includes(q));showFarmer(f.id);
+  }else if(db.deliveries.some(d=>d.receipt.toLowerCase().includes(q))){
+    const d=db.deliveries.find(x=>x.receipt.toLowerCase().includes(q));showReceipt(d.id);
+  }else if(db.orders.some(o=>o.number.toLowerCase().includes(q))){
+    renderPage("orders");toast("Order found in the buyer orders list");
+  }
+}
+
+init();
+

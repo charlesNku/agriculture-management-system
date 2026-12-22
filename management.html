@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AgriCollect - Cooperative Management</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="loginScreen" class="login-screen">
+      <section class="login-brand">
+        <div class="brand-mark"><span>AG</span></div>
+        <div><h1>AgriCollect</h1><p>Cooperative management system</p></div>
+      </section>
+      <main class="login-card">
+        <div class="login-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 22V10m0 3c-4-1-7-4-7-8 4 0 7 2 7 6m0 4c4-1 7-4 7-8-4 0-7 2-7 6"/></svg>
+        </div>
+        <h2>Welcome back</h2>
+        <p class="muted">Sign in to manage your cooperative</p>
+        <form id="loginForm">
+          <label>Email address</label>
+          <input id="loginEmail" type="email" value="manager@agricollect.rw" required />
+          <label>Password</label>
+          <div class="password-wrap">
+            <input id="loginPassword" type="password" value="demo123" required />
+            <button type="button" id="togglePassword" aria-label="Show password">Show</button>
+          </div>
+          <div id="loginError" class="form-error"></div>
+          <button class="primary-btn login-btn" type="submit">Sign in</button>
+        </form>
+        <div class="demo-box">
+          <strong>Demo accounts</strong>
+          <div class="demo-grid" id="demoAccounts"></div>
+        </div>
+      </main>
+    </div>
+    <div id="app" class="app-shell hidden">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-mark small"><span>AG</span></div>
+          <div><strong>AgriCollect</strong><small>Rwanda Cooperative</small></div>
+        </div>
+        <nav id="mainNav"></nav>
+        <div class="sidebar-footer">
+          <button id="logoutBtn" class="nav-item logout"><span class="nav-icon">&#8617;</span><span>Logout</span></button>
+        </div>
+      </aside>
+      <div class="main-area">
+        <header class="topbar">
+          <button id="menuBtn" class="icon-btn" aria-label="Toggle menu">&#9776;</button>
+          <div class="search-box"><span>&#128269;</span><input id="globalSearch" placeholder="Search farmers, receipts, orders..." /></div>
+          <div class="top-actions">
+            <button id="notificationBtn" class="icon-btn notification-btn" aria-label="Notifications">&#128276;<b id="notificationCount"></b></button>
+            <div class="user-menu">
+              <div class="avatar" id="headerAvatar">JM</div>
+              <div><strong id="headerName">Jean Manager</strong><small id="headerRole">Cooperative Manager</small></div>
+            </div>
+          </div>
+        </header>
+        <main id="pageContent" class="page-content"></main>
+      </div>
+    </div>
+    <div id="toastRoot" class="toast-root"></div>
+    <div id="modalRoot"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
