@@ -20,19 +20,35 @@
         <p class="muted">Sign in to manage your cooperative</p>
         <form id="loginForm">
           <label>Email address</label>
-          <input id="loginEmail" type="email" value="manager@agricollect.rw" required />
+          <input id="loginEmail" type="email" autocomplete="username" required />
           <label>Password</label>
           <div class="password-wrap">
-            <input id="loginPassword" type="password" value="demo123" required />
+            <input id="loginPassword" type="password" autocomplete="current-password" required />
             <button type="button" id="togglePassword" aria-label="Show password">Show</button>
           </div>
           <div id="loginError" class="form-error"></div>
           <button class="primary-btn login-btn" type="submit">Sign in</button>
         </form>
-        <div class="demo-box">
-          <strong>Demo accounts</strong>
-          <div class="demo-grid" id="demoAccounts"></div>
-        </div>
+        <p id="loginNote" class="muted login-note">Farmers and buyers can request an account. A cooperative administrator must approve it before you can sign in.</p>
+        <p id="signupPrompt" class="muted login-note">Need an account? <button type="button" class="text-btn" id="showSignup">Register as a farmer or buyer</button></p>
+        <form id="signupForm" class="hidden">
+          <label for="signupName">Full name</label>
+          <input id="signupName" type="text" autocomplete="name" maxlength="120" required />
+          <label for="signupEmail">Email address</label>
+          <input id="signupEmail" type="email" autocomplete="email" required />
+          <label for="signupRole">I am registering as</label>
+          <select id="signupRole" required>
+            <option value="farmer">Farmer</option>
+            <option value="buyer">Buyer</option>
+          </select>
+          <label for="signupPassword">Password (at least 8 characters)</label>
+          <input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required />
+          <label for="signupPasswordConfirm">Confirm password</label>
+          <input id="signupPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required />
+          <div id="signupMessage" class="form-message" role="status" aria-live="polite"></div>
+          <button class="primary-btn login-btn" type="submit">Create account</button>
+        </form>
+        <p id="loginPrompt" class="muted login-note hidden">Already have an account? <button type="button" class="text-btn" id="showLogin">Sign in</button></p>
       </main>
     </div>
     <div id="app" class="app-shell hidden">
@@ -63,6 +79,8 @@
     </div>
     <div id="toastRoot" class="toast-root"></div>
     <div id="modalRoot"></div>
+    <script src="supabase-config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js"></script>
   </body>
 </html>

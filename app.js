@@ -14,15 +14,15 @@ const roles = {
 
 const seed = {
   users: [
-    {id:"u1",name:"Jean Manager",email:"manager@agricollect.rw",password:"demo123",role:"manager",active:true},
-    {id:"u2",name:"Alice Admin",email:"admin@agricollect.rw",password:"demo123",role:"admin",active:true},
-    {id:"u3",name:"Eric Officer",email:"officer@agricollect.rw",password:"demo123",role:"officer",active:true},
-    {id:"u4",name:"Claire Inspector",email:"inspector@agricollect.rw",password:"demo123",role:"inspector",active:true},
-    {id:"u5",name:"David Store",email:"store@agricollect.rw",password:"demo123",role:"storekeeper",active:true},
-    {id:"u6",name:"Fiona Finance",email:"finance@agricollect.rw",password:"demo123",role:"finance",active:true},
-    {id:"u7",name:"Peter Transport",email:"transport@agricollect.rw",password:"demo123",role:"transport",active:true},
-    {id:"u8",name:"Mukamana Jane",email:"farmer@agricollect.rw",password:"demo123",role:"farmer",farmerId:"f1",active:true},
-    {id:"u9",name:"Kigali Foods Ltd",email:"buyer@agricollect.rw",password:"demo123",role:"buyer",buyerId:"b1",active:true}
+    {id:"u1",name:"Jean Manager",email:"manager@agricollect.rw",role:"manager",active:true},
+    {id:"u2",name:"Alice Admin",email:"admin@agricollect.rw",role:"admin",active:true},
+    {id:"u3",name:"Eric Officer",email:"officer@agricollect.rw",role:"officer",active:true},
+    {id:"u4",name:"Claire Inspector",email:"inspector@agricollect.rw",role:"inspector",active:true},
+    {id:"u5",name:"David Store",email:"store@agricollect.rw",role:"storekeeper",active:true},
+    {id:"u6",name:"Fiona Finance",email:"finance@agricollect.rw",role:"finance",active:true},
+    {id:"u7",name:"Peter Transport",email:"transport@agricollect.rw",role:"transport",active:true},
+    {id:"u8",name:"Mukamana Jane",email:"farmer@agricollect.rw",role:"farmer",farmerId:"f1",active:true},
+    {id:"u9",name:"Kigali Foods Ltd",email:"buyer@agricollect.rw",role:"buyer",buyerId:"b1",active:true}
   ],
   farmers: [
     {id:"f1",code:"F001",name:"Mukamana Jane",phone:"0788123456",district:"Huye",sector:"Tumba",village:"Kamonyi",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
@@ -84,11 +84,23 @@ const seed = {
 function loadDb() {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (!saved) { localStorage.setItem(STORAGE_KEY, JSON.stringify(seed)); return structuredClone(seed); }
-  return JSON.parse(saved);
+  const parsed = JSON.parse(saved);
+  let removedLegacyPasswords = false;
+  if (Array.isArray(parsed.users)) {
+    parsed.users = parsed.users.map(user => {
+      if (!Object.prototype.hasOwnProperty.call(user, "password")) return user;
+      removedLegacyPasswords = true;
+      const { password, ...safeUser } = user;
+      return safeUser;
+    });
+  }
+  if (removedLegacyPasswords) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+  return parsed;
 }
 function saveDb() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
 let db = loadDb();
 let session = null;
+let supabaseClient = null;
 let currentPage = "dashboard";
 
 const navByRole = {
@@ -130,37 +142,178 @@ function statusClass(status) {
 }
 
 function init() {
-  const demo=document.getElementById("demoAccounts");
-  demo.innerHTML=Object.keys(roles).map(r=>{
-    const u=db.users.find(x=>x.role===r);
-    return u ? `<button class="demo-account" data-email="${u.email}" type="button">${escapeHtml(roles[r])}</button>`:"";
-  }).join("");
-  demo.querySelectorAll("button").forEach(b=>b.onclick=()=>{
-    document.getElementById("loginEmail").value=b.dataset.email;
-    document.getElementById("loginPassword").value="demo123";
-  });
+  const loginError = document.getElementById("loginError");
+  const configuredUrl = window.AGRICOLLECT_SUPABASE_URL;
+  const configuredKey = window.AGRICOLLECT_SUPABASE_ANON_KEY;
+  if (!window.supabase?.createClient) {
+    loginError.textContent = "Supabase login library failed to load. Check your internet connection and reload.";
+    document.querySelector("#loginForm button[type=submit]").disabled = true;
+    document.querySelector("#signupForm button[type=submit]").disabled = true;
+  } else if (configuredUrl && configuredKey && !configuredKey.includes("PASTE_")) {
+    supabaseClient = window.supabase.createClient(configuredUrl, configuredKey);
+  } else {
+    loginError.textContent = "Supabase login is not configured. Add your project URL and publishable key to supabase-config.js.";
+    document.querySelector("#loginForm button[type=submit]").disabled = true;
+    document.querySelector("#signupForm button[type=submit]").disabled = true;
+  }
+  document.getElementById("showSignup").onclick=()=>{
+    document.getElementById("loginForm").classList.add("hidden");
+    document.getElementById("loginNote").classList.add("hidden");
+    document.getElementById("signupPrompt").classList.add("hidden");
+    document.getElementById("signupForm").classList.remove("hidden");
+    document.getElementById("loginPrompt").classList.remove("hidden");
+    document.getElementById("signupMessage").textContent="";
+    document.getElementById("loginError").textContent="";
+  };
+  document.getElementById("showLogin").onclick=()=>{
+    document.getElementById("signupForm").classList.add("hidden");
+    document.getElementById("loginPrompt").classList.add("hidden");
+    document.getElementById("loginForm").classList.remove("hidden");
+    document.getElementById("loginNote").classList.remove("hidden");
+    document.getElementById("signupPrompt").classList.remove("hidden");
+    document.getElementById("loginError").textContent="";
+  };
   document.getElementById("togglePassword").onclick=()=>{
     const p=document.getElementById("loginPassword"); p.type=p.type==="password"?"text":"password";
   };
-  document.getElementById("loginForm").onsubmit=e=>{
+  document.getElementById("loginForm").onsubmit=async e=>{
     e.preventDefault();
-    const email=document.getElementById("loginEmail").value.trim().toLowerCase();
-    const pw=document.getElementById("loginPassword").value;
-    const u=db.users.find(x=>x.email.toLowerCase()===email&&x.password===pw&&x.active);
-    if(!u){document.getElementById("loginError").textContent="Invalid email or password.";return;}
-    session=u; startApp();
+    if (!supabaseClient) return;
+    loginError.textContent = "";
+    const submit = document.querySelector("#loginForm button[type=submit]");
+    submit.disabled = true;
+    submit.textContent = "Signing in...";
+    let result;
+    try {
+      result = await supabaseClient.auth.signInWithPassword({
+        email: document.getElementById("loginEmail").value.trim(),
+        password: document.getElementById("loginPassword").value
+      });
+    } catch (error) {
+      loginError.textContent = "Unable to contact Supabase: " + error.message;
+      return;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Sign in";
+    }
+    const { data, error } = result;
+    if (error) {
+      loginError.textContent = error.message;
+      return;
+    }
+    await activateSupabaseUser(data.user);
   };
-  document.getElementById("logoutBtn").onclick=()=>{session=null;document.getElementById("app").classList.add("hidden");document.getElementById("loginScreen").classList.remove("hidden");};
+  document.getElementById("signupForm").onsubmit=async e=>{
+    e.preventDefault();
+    if (!supabaseClient) return;
+    const message=document.getElementById("signupMessage");
+    const submit=document.querySelector("#signupForm button[type=submit]");
+    const password=document.getElementById("signupPassword").value;
+    message.textContent="";
+    if(password!==document.getElementById("signupPasswordConfirm").value){
+      message.textContent="The passwords do not match.";
+      return;
+    }
+    submit.disabled=true;
+    submit.textContent="Creating account...";
+    try {
+      const {data,error}=await supabaseClient.auth.signUp({
+        email:document.getElementById("signupEmail").value.trim(),
+        password,
+        options:{data:{
+          full_name:document.getElementById("signupName").value.trim(),
+          requested_role:document.getElementById("signupRole").value
+        }}
+      });
+      if(error) {
+        message.textContent=error.message;
+        return;
+      }
+      if(data.session) {
+        const {error:signOutError}=await supabaseClient.auth.signOut();
+        if(signOutError) {
+          message.textContent="Your account was created, but automatic sign-out failed: "+signOutError.message+" Please sign out before continuing.";
+          return;
+        }
+      }
+      document.getElementById("loginEmail").value=document.getElementById("signupEmail").value.trim();
+      document.getElementById("signupForm").reset();
+      message.textContent="";
+      document.getElementById("signupForm").classList.add("hidden");
+      document.getElementById("loginPrompt").classList.add("hidden");
+      document.getElementById("loginForm").classList.remove("hidden");
+      document.getElementById("loginNote").classList.remove("hidden");
+      document.getElementById("signupPrompt").classList.remove("hidden");
+      document.getElementById("loginError").textContent="Account created. Check your email if verification is required. A cooperative administrator must approve your account before you can access the system.";
+    } catch(error) {
+      message.textContent="Unable to create your account: "+error.message;
+    } finally {
+      submit.disabled=false;
+      submit.textContent="Create account";
+    }
+  };
+  document.getElementById("logoutBtn").onclick=async()=>{
+    let result;
+    try {
+      result=await supabaseClient.auth.signOut();
+    } catch(error) {
+      toast("Could not sign out: "+error.message);
+      return;
+    }
+    if(result.error){toast("Could not sign out: "+result.error.message);return;}
+    session=null;
+    document.getElementById("app").classList.add("hidden");
+    document.getElementById("loginScreen").classList.remove("hidden");
+  };
   document.getElementById("menuBtn").onclick=()=>document.getElementById("sidebar").classList.toggle("open");
   document.getElementById("notificationBtn").onclick=renderNotifications;
   document.getElementById("globalSearch").oninput=globalSearch;
+  restoreSupabaseSession();
+}
+
+async function restoreSupabaseSession() {
+  if (!supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) {
+      document.getElementById("loginError").textContent = "Unable to restore your sign-in: " + error.message;
+      return;
+    }
+    if (data.session) await activateSupabaseUser(data.session.user);
+  } catch (error) {
+    document.getElementById("loginError").textContent = "Unable to restore your sign-in: " + error.message;
+  }
+}
+
+async function activateSupabaseUser(user) {
+  const appMetadata = user.app_metadata || {};
+  const role = appMetadata.role;
+  if (!Object.prototype.hasOwnProperty.call(roles, role)) {
+    document.getElementById("loginError").textContent =
+      "Your account is awaiting approval. Ask a cooperative administrator to approve your requested role, then sign in again.";
+    try {
+      const {error}=await supabaseClient.auth.signOut();
+      if(error) document.getElementById("loginError").textContent += " Sign-out failed: "+error.message;
+    } catch(error) {
+      document.getElementById("loginError").textContent += " Sign-out failed: "+error.message;
+    }
+    return;
+  }
+  session = {
+    id: user.id,
+    email: user.email,
+    name: user.user_metadata?.full_name || user.user_metadata?.name || user.email,
+    role,
+    farmerId: appMetadata.farmer_id || null,
+    buyerId: appMetadata.buyer_id || null
+  };
+  startApp();
 }
 
 function startApp() {
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   document.getElementById("headerName").textContent=session.name;
-  document.getElementId=document.getElementById;
   document.getElementById("headerRole").textContent=roles[session.role];
   document.getElementById("headerAvatar").textContent=session.name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();
   renderNav(); renderPage("dashboard");
@@ -217,16 +370,16 @@ function dashboard() {
   <section class="panel"><div class="panel-header"><div><h3>Recent activity</h3><p>Latest system transactions</p></div></div><div class="table-wrap"><table><thead><tr><th>Activity</th><th>User</th><th>Date & time</th></tr></thead><tbody>${db.activity.slice(0,6).map(a=>`<tr><td>${escapeHtml(a.text)}</td><td>${escapeHtml(a.user)}</td><td>${escapeHtml(a.time)}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 function farmerDashboard() {
-  const ds=db.deliveries.filter(d=>d.farmerId==="f1");
+  const ds=db.deliveries.filter(d=>d.farmerId===session.farmerId);
   return pageHeader("My farm dashboard","Personal collection and payment overview")+
   `<div class="cards-grid">${metric("My deliveries",ds.length,"&#9878;","This year")}
   ${metric("Collected",ds.reduce((a,d)=>a+d.accepted,0)+" kg","&#127806;","Accepted produce")}
   ${metric("Amount outstanding",money(ds.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Unpaid balance")}
-  ${metric("Next collection",db.schedules.find(s=>s.farmerId==="f1")?.date||"None","&#9716;","Upcoming")}</div>
+  ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}</div>
   <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
 }
 function buyerDashboard() {
-  const os=db.orders.filter(o=>o.buyerId==="b1");
+  const os=db.orders.filter(o=>o.buyerId===session.buyerId);
   const stock=db.batches.reduce((a,b)=>a+b.available,0);
   return pageHeader("Buyer dashboard","Browse produce and track your orders")+
   `<div class="cards-grid">${metric("Available produce",stock+" kg","&#127806;","Ready to order")}
@@ -273,9 +426,10 @@ function stock() {
   <section class="panel"><div class="panel-header"><h3>Produce batches</h3></div><div class="panel-body"><div class="table-wrap">${stockTable(db.batches)}</div></div></section>`;
 }
 function schedules() {
+  const visible=session.role==="farmer"?db.schedules.filter(s=>s.farmerId===session.farmerId):db.schedules;
   return pageHeader("Collection schedules","Coordinate farmers and collection dates",
-    `<button class="primary-btn" data-action="openModal" data-modal="schedule">+ Schedule collection</button>`)+
-  `<section class="panel"><div class="panel-header"><h3>Upcoming collections</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Farmer</th><th>Crop</th><th>Expected</th><th>Centre</th><th>Status</th></tr></thead><tbody>${db.schedules.map(s=>`<tr><td>${s.date}</td><td>${s.time}</td><td>${s.farmer}</td><td>${s.crop}</td><td>${s.expected} kg</td><td>${s.centre}</td><td><span class="status ${statusClass(s.status)}">${s.status}</span></td></tr>`).join("")}</tbody></table></div></div></section>`;
+    session.role==="farmer"?"":`<button class="primary-btn" data-action="openModal" data-modal="schedule">+ Schedule collection</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Upcoming collections</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Farmer</th><th>Crop</th><th>Expected</th><th>Centre</th><th>Status</th></tr></thead><tbody>${visible.map(s=>`<tr><td>${s.date}</td><td>${s.time}</td><td>${s.farmer}</td><td>${s.crop}</td><td>${s.expected} kg</td><td>${s.centre}</td><td><span class="status ${statusClass(s.status)}">${s.status}</span></td></tr>`).join("")}</tbody></table></div></div></section>`;
 }
 function payments() {
   const visible=session.role==="farmer"?db.deliveries.filter(d=>d.farmerId===session.farmerId):db.deliveries;
@@ -314,9 +468,8 @@ function reports(){
   <section class="panel"><div class="panel-header"><h3>Produce collection by crop</h3></div><div class="panel-body"><div class="chart-bars">${["Irish potatoes","Maize","Vegetables","Beans"].map((c,i)=>{const h=[85,62,38,28][i];return `<div class="bar-group"><div class="bar" style="height:${h}%"></div><span class="bar-label">${c}</span></div>`}).join("")}</div></div></section>`;
 }
 function users(){
-  return pageHeader("Users & system settings","Manage accounts, roles and collection centres",
-    `<button class="primary-btn" data-action="openModal" data-modal="user">+ Add user</button>`)+
-  `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Staff accounts</h3></div><div class="panel-body table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Status</th></tr></thead><tbody>${db.users.map(u=>`<tr><td>${u.name}</td><td>${roles[u.role]}</td><td>${u.email}</td><td><span class="status ${u.active?"green":"red"}">${u.active?"Active":"Inactive"}</span></td></tr>`).join("")}</tbody></table></div></section>
+  return pageHeader("Users & system settings","Manage accounts, roles and collection centres")+
+  `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Sign-in accounts</h3></div><div class="panel-body"><p>Create and deactivate accounts in Supabase under <strong>Authentication → Users</strong>. Assign each user's role in trusted <code>app_metadata.role</code>; this application does not create Supabase accounts from the browser.</p><p class="muted">Use one account per person. Do not share administrator passwords.</p></div></section>
   <section class="panel"><div class="panel-header"><h3>Collection centres</h3><button class="table-action" data-action="openModal" data-modal="centre">+ Add</button></div><div class="panel-body table-wrap"><table><thead><tr><th>Centre</th><th>District</th><th>Capacity</th><th>Usage</th></tr></thead><tbody>${db.centres.map(c=>{const pct=Math.round(c.occupied/c.capacity*100);return `<tr><td>${c.name}</td><td>${c.district}</td><td>${c.capacity.toLocaleString()} kg</td><td><div class="stock-meter"><span style="width:${pct}%"></span></div><small>${pct}%</small></td></tr>`}).join("")}</tbody></table></div></section></div>`;
 }
 function centres(){return users();}
@@ -347,9 +500,6 @@ function openModal(type,id){
   }else if(type==="loss"){
     title="Record produce loss";
     body=`<div class="form-grid"><div class="field"><label>Batch *</label><select id="mBatch">${db.batches.map(b=>`<option value="${b.id}">${b.number} - ${b.available} kg</option>`).join("")}</select></div><div class="field"><label>Quantity (kg) *</label><input id="mQuantity" type="number" min="1"></div><div class="field"><label>Reason *</label><select id="mReason"><option>Spoilage</option><option>Damage</option><option>Pest infestation</option><option>Missing stock</option></select></div><div class="field"><label>Approval reference</label><input id="mApproval" value="MGR-${Date.now().toString().slice(-4)}"></div></div>`;
-  }else if(type==="user"){
-    title="Create staff account";
-    body=`<div class="form-grid"><div class="field"><label>Full name *</label><input id="mName"></div><div class="field"><label>Email *</label><input id="mEmail" type="email"></div><div class="field"><label>Role *</label><select id="mRole">${Object.keys(roles).map(r=>`<option value="${r}">${roles[r]}</option>`).join("")}</select></div><div class="field"><label>Password *</label><input id="mPassword" type="password" value="demo123"></div></div>`;
   }else if(type==="centre"){
     title="Register collection centre";
     body=`<div class="form-grid"><div class="field"><label>Centre name *</label><input id="mName"></div><div class="field"><label>District *</label><input id="mDistrict"></div><div class="field"><label>Storage capacity (kg) *</label><input id="mCapacity" type="number" min="1"></div></div>`;
@@ -404,9 +554,6 @@ function submitModal(type){
     if(qty<=0||qty>b.available)return toast("Loss quantity exceeds available stock");
     b.available-=qty;
     db.losses.unshift({id:"l"+Date.now(),batchId:b.id,batch:b.number,quantity:qty,reason:m("mReason"),approval:m("mApproval"),date:new Date().toISOString().slice(0,10)});
-  }else if(type==="user"){
-    if(!m("mName")||!m("mEmail")||db.users.some(u=>u.email===m("mEmail")))return toast("Name and a unique email are required");
-    db.users.push({id:"u"+Date.now(),name:m("mName"),email:m("mEmail"),password:m("mPassword"),role:m("mRole"),active:true});
   }else if(type==="centre"){
     if(!m("mName")||!m("mDistrict")||Number(m("mCapacity"))<=0)return toast("Complete all centre fields");
     db.centres.push({id:"c"+Date.now(),name:m("mName"),district:m("mDistrict"),capacity:Number(m("mCapacity")),occupied:0,active:true});
