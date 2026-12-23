@@ -1,6 +1,8 @@
 # AgriCollect
 
-A browser-based agricultural produce collection management MVP built with HTML, CSS and JavaScript.
+A browser-based agriculture collection and seed follow-up management MVP built with HTML, CSS and JavaScript.
+
+The app supports produce collection, seed distributions to farmers, and follow-up visits to record planting stage, germination, observations, and the next visit date. Staff manage the seed follow-up page; a farmer can view records linked to their farmer profile.
 
 ## Run locally
 
@@ -42,7 +44,7 @@ The login uses Supabase Auth. Before deploying:
 7. In **Authentication → URL Configuration**, set the Site URL to your deployed website and add its URL to the redirect allow list. Add `http://localhost:5500` for local testing.
 8. Deploy the changed frontend files to Vercel. Share the deployed website URL with users; they do not need access to your Vercel account to visit it.
 
-The role controls the displayed menus only. This static MVP still stores cooperative transactions in each browser's `localStorage`; data is not shared between users or devices, and the admin dashboard cannot yet control those transaction records. Disabling an account blocks future sign-ins, but an already-open session may remain active until its access token expires. The administrator activity list currently records account changes only. Self-registration does not create/link a farmer or buyer database record. Do not use it for real cooperative records or sensitive information until transaction data is moved to Supabase tables with row-level security (RLS) and all role permissions are enforced by database policies or a trusted backend.
+The role controls the displayed menus only. This static MVP stores cooperative transactions and seed follow-up records in each browser's `localStorage`; data is not shared between users or devices, and the admin dashboard cannot yet control those transaction records. Disabling an account blocks future sign-ins, but an already-open session may remain active until its access token expires. The administrator activity list currently records account changes only. Self-registration does not create/link a farmer or buyer database record. Do not use it for real cooperative records or sensitive information until transaction data is moved to Supabase tables with row-level security (RLS) and all role permissions are enforced by database policies or a trusted backend.
 
 ## Supabase database schema
 

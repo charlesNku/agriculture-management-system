@@ -52,6 +52,7 @@ const seed = {
     {id:"s2",farmerId:"f2",farmer:"Niyonzima Eric",crop:"Maize",expected:500,centre:"Musanze North",date:"2026-12-24",time:"09:30",status:"Scheduled"},
     {id:"s3",farmerId:"f4",farmer:"Habimana Paul",crop:"Irish potatoes",expected:300,centre:"Huye Central",date:"2026-12-25",time:"10:00",status:"Scheduled"}
   ],
+  seedDistributions: [],
   payments: [
     {id:"p1",deliveryId:"d1",farmer:"Mukamana Jane",amount:60000,date:"2026-12-21",method:"Cash",reference:"CSH-001"},
     {id:"p2",deliveryId:"d2",farmer:"Niyonzima Eric",amount:100000,date:"2026-12-20",method:"Bank transfer",reference:"BK-8821"},
@@ -86,6 +87,11 @@ function loadDb() {
   if (!saved) { localStorage.setItem(STORAGE_KEY, JSON.stringify(seed)); return structuredClone(seed); }
   const parsed = JSON.parse(saved);
   let removedLegacyPasswords = false;
+  let addedSeedDistributions = false;
+  if (!Array.isArray(parsed.seedDistributions)) {
+    parsed.seedDistributions = [];
+    addedSeedDistributions = true;
+  }
   if (Array.isArray(parsed.users)) {
     parsed.users = parsed.users.map(user => {
       if (!Object.prototype.hasOwnProperty.call(user, "password")) return user;
@@ -94,7 +100,7 @@ function loadDb() {
       return safeUser;
     });
   }
-  if (removedLegacyPasswords) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+  if (removedLegacyPasswords || addedSeedDistributions) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
   return parsed;
 }
 function saveDb() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
@@ -105,14 +111,14 @@ let currentPage = "dashboard";
 let adminAccounts = [];
 
 const navByRole = {
-  manager:["dashboard","farmers","deliveries","stock","payments","orders","reports","users"],
-  admin:["dashboard","users","centres","reports"],
-  officer:["dashboard","farmers","schedules","deliveries"],
+  manager:["dashboard","farmers","seedfollowup","deliveries","stock","payments","orders","reports","users"],
+  admin:["dashboard","seedfollowup","users","centres","reports"],
+  officer:["dashboard","farmers","seedfollowup","schedules","deliveries"],
   inspector:["dashboard","inspections","deliveries"],
-  storekeeper:["dashboard","stock","dispatches","schedules"],
+  storekeeper:["dashboard","seedfollowup","stock","dispatches","schedules"],
   finance:["dashboard","payments","deliveries","reports"],
   transport:["dashboard","dispatches","orders"],
-  farmer:["dashboard","mydeliveries","myschedule","mypayments"],
+  farmer:["dashboard","myseeds","mydeliveries","myschedule","mypayments"],
   buyer:["dashboard","produce","myorders"]
 };
 const navLabels = {
@@ -120,6 +126,7 @@ const navLabels = {
   deliveries:["Deliveries","&#9878;"], inspections:["Inspections","&#10003;"], stock:["Stock & Batches","&#9633;"],
   payments:["Payments","&#36;"], orders:["Buyer Orders","&#9745;"], dispatches:["Dispatch","&#128666;"],
   reports:["Reports","&#9783;"], users:["Users & Centres","&#9881;"], centres:["Collection Centres","&#8962;"],
+  seedfollowup:["Seed follow-up","&#127806;"], myseeds:["My seeds","&#127793;"],
   mydeliveries:["My Deliveries","&#9878;"], myschedule:["My Schedule","&#9716;"], mypayments:["My Payments","&#36;"],
   produce:["Available Produce","&#127806;"], myorders:["My Orders","&#9745;"]
 };
@@ -137,8 +144,9 @@ function addActivity(text) {
 }
 function statusClass(status) {
   if(/confirmed|approved|paid|active|delivered|dispatched/i.test(status)) return "green";
-  if(/pending|scheduled|partial|preparing/i.test(status)) return "orange";
-  if(/rejected|cancelled|missed/i.test(status)) return "red";
+  if(/harvested/i.test(status)) return "green";
+  if(/pending|scheduled|partial|preparing|issued|not planted|sown|germinating|growing|flowering/i.test(status)) return "orange";
+  if(/rejected|cancelled|missed|needs support/i.test(status)) return "red";
   return "blue";
 }
 
@@ -344,7 +352,7 @@ function renderNav() {
 function renderPage(page) {
   currentPage=page; renderNav();
   const content=document.getElementById("pageContent");
-  const renderers={dashboard, farmers, schedules, deliveries, inspections, stock, payments, orders, dispatches, reports, users, centres, mydeliveries, myschedule, mypayments, produce, myorders};
+  const renderers={dashboard, farmers, schedules, seedfollowup, myseeds, deliveries, inspections, stock, payments, orders, dispatches, reports, users, centres, mydeliveries, myschedule, mypayments, produce, myorders};
   content.innerHTML=(renderers[page]||dashboard)();
   bindPageActions(page);
 }
@@ -362,6 +370,11 @@ function dashboard() {
   const stock=db.batches.reduce((a,b)=>a+b.available,0);
   const outstanding=db.deliveries.reduce((a,d)=>a+(d.amount-d.paid),0);
   const pendingOrders=db.orders.filter(o=>o.status==="Pending").length;
+  const today=new Date().toISOString().slice(0,10);
+  const seedFollowUpsDue=(db.seedDistributions||[]).filter(distribution=>{
+    const latest=latestSeedFollowUp(distribution);
+    return latest?.nextVisitDate&&latest.nextVisitDate<=today&&latest.stage!=="Harvested";
+  }).length;
   let cards=`${metric("Registered farmers",db.farmers.length,"&#9787;",'<span class="positive">+3</span> this month')}
   ${metric("Active centres",db.centres.filter(c=>c.active).length,"&#8962","All operating")}
   ${metric("Produce collected",accepted+" kg","&#9878;",'<span class="positive">+12%</span> this month')}
@@ -369,7 +382,8 @@ function dashboard() {
   cards+=`${metric("Pending payments",money(outstanding),"&#36;", "Across open deliveries")}
   ${metric("Pending buyer orders",pendingOrders,"&#9745;", "Awaiting approval")}
   ${metric("Rejected / lost",(rejected+db.losses.reduce((a,l)=>a+l.quantity,0))+" kg","&#9888;", "This month")}
-  ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}`;
+  ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}
+  ${metric("Seed follow-ups due",seedFollowUpsDue,"&#127806;","Field visits needed")}`;
   const adminNotice=session.role==="admin"
     ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Account management and admin changes are shared through Supabase. Cooperative records shown here are still stored in this browser only; shared records are not enabled yet.</p></div></section>`
     : "";
@@ -387,11 +401,18 @@ function dashboard() {
 }
 function farmerDashboard() {
   const ds=db.deliveries.filter(d=>d.farmerId===session.farmerId);
+  const seedRecords=(db.seedDistributions||[]).filter(distribution=>distribution.farmerId===session.farmerId);
+  const nextSeedVisit=seedRecords
+    .map(distribution=>latestSeedFollowUp(distribution)?.nextVisitDate)
+    .filter(date=>date&&date>=new Date().toISOString().slice(0,10))
+    .sort()[0]||"None";
   return pageHeader("My farm dashboard","Personal collection and payment overview")+
   `<div class="cards-grid">${metric("My deliveries",ds.length,"&#9878;","This year")}
   ${metric("Collected",ds.reduce((a,d)=>a+d.accepted,0)+" kg","&#127806;","Accepted produce")}
   ${metric("Amount outstanding",money(ds.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Unpaid balance")}
-  ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}</div>
+  ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}
+  ${metric("Seed distributions",seedRecords.length,"&#127793;","Linked to your farm")}
+  ${metric("Next seed visit",nextSeedVisit,"&#9716;","Follow-up")}</div>
   <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
 }
 function buyerDashboard() {
@@ -446,6 +467,49 @@ function schedules() {
   return pageHeader("Collection schedules","Coordinate farmers and collection dates",
     session.role==="farmer"?"":`<button class="primary-btn" data-action="openModal" data-modal="schedule">+ Schedule collection</button>`)+
   `<section class="panel"><div class="panel-header"><h3>Upcoming collections</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Farmer</th><th>Crop</th><th>Expected</th><th>Centre</th><th>Status</th></tr></thead><tbody>${visible.map(s=>`<tr><td>${s.date}</td><td>${s.time}</td><td>${s.farmer}</td><td>${s.crop}</td><td>${s.expected} kg</td><td>${s.centre}</td><td><span class="status ${statusClass(s.status)}">${s.status}</span></td></tr>`).join("")}</tbody></table></div></div></section>`;
+}
+function latestSeedFollowUp(distribution){
+  const visits=Array.isArray(distribution.followUps)?distribution.followUps:[];
+  return visits.reduce((latest,visit)=>!latest||visit.visitDate>latest.visitDate?visit:latest,null);
+}
+function seedFollowup(){return seedFollowUpPage(false);}
+function myseeds(){return seedFollowUpPage(true);}
+function seedFollowUpPage(ownOnly){
+  let records=db.seedDistributions||[];
+  if(ownOnly)records=records.filter(distribution=>distribution.farmerId===session.farmerId);
+  const today=new Date().toISOString().slice(0,10);
+  const due=records.filter(distribution=>{
+    const latest=latestSeedFollowUp(distribution);
+    return latest?.nextVisitDate&&latest.nextVisitDate<=today&&latest.stage!=="Harvested";
+  }).length;
+  const distributed=records.reduce((total,distribution)=>total+Number(distribution.quantityKg||0),0);
+  const title=ownOnly?"My seed follow-up":"Seed distribution & follow-up";
+  const subtitle=ownOnly?"Track seed issued to your farm and view field visits":"Issue seed to farmers and record planting progress";
+  const createAction=ownOnly?"":`<button class="primary-btn" data-action="openModal" data-modal="seed">+ Record seed distribution</button>`;
+  const farmerLinkNote=ownOnly&&!session.farmerId
+    ? `<div class="panel"><div class="panel-body muted">Your account is not linked to a farmer record yet. Contact the cooperative manager to link your farm.</div></div>`
+    : "";
+  const rows=records.length?records.map(distribution=>{
+    const latest=latestSeedFollowUp(distribution);
+    const stage=latest?.stage||"Awaiting follow-up";
+    return `<tr><td><strong>${escapeHtml(distribution.reference)}</strong></td>
+      <td>${escapeHtml(distribution.farmerName)}</td>
+      <td>${escapeHtml(distribution.crop)} · ${escapeHtml(distribution.variety)}</td>
+      <td>${Number(distribution.quantityKg).toLocaleString()} kg</td>
+      <td>${escapeHtml(distribution.issuedDate)}</td>
+      <td>${escapeHtml(distribution.plantingDate||"Not recorded")}</td>
+      <td><span class="status ${statusClass(stage)}">${escapeHtml(stage)}</span></td>
+      <td>${escapeHtml(latest?.nextVisitDate||"Not scheduled")}</td>
+      <td><button class="table-action" data-action="seedHistory" data-id="${escapeHtml(distribution.id)}">History</button>
+        ${ownOnly?"":`<button class="table-action" data-action="openModal" data-modal="seedVisit" data-id="${escapeHtml(distribution.id)}">Record visit</button>`}</td></tr>`;
+  }).join(""):`<tr><td colspan="9">No seed distributions recorded yet.</td></tr>`;
+  return pageHeader(title,subtitle,createAction)+farmerLinkNote+
+    `<div class="cards-grid">${metric("Farmers reached",new Set(records.map(distribution=>distribution.farmerId)).size,"&#9787;","With seed issued")}
+      ${metric("Seed distributed",distributed.toLocaleString("en-US",{maximumFractionDigits:2})+" kg","&#127793;","Total issued")}
+      ${metric("Follow-ups due",due,"&#9716;","Visits scheduled for today or earlier")}</div>
+    <section class="panel"><div class="panel-header"><div><h3>${ownOnly?"My seed records":"Seed distributions"}</h3><p>Seed issue and follow-up history</p></div></div>
+      <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Farmer</th><th>Crop & variety</th><th>Quantity</th><th>Issued</th><th>Planting date</th><th>Latest stage</th><th>Next visit</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    </section>`;
 }
 function payments() {
   const visible=session.role==="farmer"?db.deliveries.filter(d=>d.farmerId===session.farmerId):db.deliveries;
@@ -631,6 +695,26 @@ function openModal(type,id){
   }else if(type==="centre"){
     title="Register collection centre";
     body=`<div class="form-grid"><div class="field"><label>Centre name *</label><input id="mName"></div><div class="field"><label>District *</label><input id="mDistrict"></div><div class="field"><label>Storage capacity (kg) *</label><input id="mCapacity" type="number" min="1"></div></div>`;
+  }else if(type==="seed"){
+    const activeFarmers=db.farmers.filter(farmer=>farmer.status==="Active");
+    if(!activeFarmers.length)return toast("Add an active farmer before recording seed distribution");
+    title="Record seed distribution";
+    body=`<div class="form-grid"><div class="field"><label>Farmer *</label><select id="mSeedFarmer" required>${activeFarmers.map(farmer=>`<option value="${escapeHtml(farmer.id)}">${escapeHtml(farmer.code)} - ${escapeHtml(farmer.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>Crop *</label><select id="mSeedCrop" required><option>Maize</option><option>Beans</option><option>Irish potatoes</option><option>Rice</option><option>Sorghum</option><option>Vegetables</option><option>Other</option></select></div>
+      <div class="field"><label>Seed variety *</label><input id="mSeedVariety" maxlength="120" required></div>
+      <div class="field"><label>Quantity issued (kg) *</label><input id="mSeedQuantity" type="number" min="0.1" step="0.1" required></div>
+      <div class="field"><label>Issue date *</label><input id="mSeedIssuedDate" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+      <div class="field"><label>Planned planting date</label><input id="mSeedPlantingDate" type="date"></div></div>`;
+  }else if(type==="seedVisit"){
+    const distribution=(db.seedDistributions||[]).find(item=>item.id===id);
+    if(!distribution)return toast("Seed distribution not found. Refresh and try again.");
+    title=`Follow-up: ${escapeHtml(distribution.reference)}`;
+    body=`<input id="mSeedDistributionId" type="hidden" value="${escapeHtml(distribution.id)}"><p class="muted">${escapeHtml(distribution.farmerName)} · ${escapeHtml(distribution.crop)} (${escapeHtml(distribution.variety)})</p>
+      <div class="form-grid"><div class="field"><label>Visit date *</label><input id="mSeedVisitDate" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+      <div class="field"><label>Growth stage *</label><select id="mSeedStage"><option>Not planted</option><option>Sown</option><option>Germinating</option><option>Growing</option><option>Flowering</option><option>Harvested</option><option>Needs support</option></select></div>
+      <div class="field"><label>Germination rate (%)</label><input id="mSeedGermination" type="number" min="0" max="100" step="0.1" placeholder="Optional"></div>
+      <div class="field"><label>Next visit date</label><input id="mSeedNextVisit" type="date"></div>
+      <div class="field"><label>Observations *</label><textarea id="mSeedNotes" maxlength="1000" required placeholder="Crop condition, issues, or support needed"></textarea></div></div>`;
   }
   footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">Save</button>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
@@ -640,6 +724,7 @@ function openModal(type,id){
 function closeModal(){document.getElementById("modalRoot").innerHTML="";}
 
 function submitModal(type){
+  let activityText="";
   if(type==="farmer"){
     if(!m("mName")||!m("mPhone"))return toast("Please complete required fields");
     const code="F"+String(db.farmers.length+1).padStart(3,"0");
@@ -685,15 +770,42 @@ function submitModal(type){
   }else if(type==="centre"){
     if(!m("mName")||!m("mDistrict")||Number(m("mCapacity"))<=0)return toast("Complete all centre fields");
     db.centres.push({id:"c"+Date.now(),name:m("mName"),district:m("mDistrict"),capacity:Number(m("mCapacity")),occupied:0,active:true});
+  }else if(type==="seed"){
+    const farmer=db.farmers.find(item=>item.id===m("mSeedFarmer"));
+    const crop=m("mSeedCrop"),variety=m("mSeedVariety"),quantityKg=Number(m("mSeedQuantity"));
+    const issuedDate=m("mSeedIssuedDate"),plantingDate=m("mSeedPlantingDate");
+    if(!farmer||farmer.status!=="Active"||!crop||!variety||!issuedDate||!Number.isFinite(quantityKg)||quantityKg<=0){
+      return toast("Complete all required seed distribution fields");
+    }
+    const year=issuedDate.slice(0,4);
+    const sequence=(db.seedDistributions||[]).filter(item=>typeof item.reference==="string"&&item.reference.startsWith(`SD-${year}-`)).length+1;
+    const reference=`SD-${year}-${String(sequence).padStart(3,"0")}`;
+    const distribution={id:"sd"+Date.now(),reference,farmerId:farmer.id,farmerName:farmer.name,crop,variety,quantityKg,issuedDate,plantingDate,followUps:[]};
+    db.seedDistributions.unshift(distribution);
+    activityText=`Seed ${reference} issued to ${farmer.name}`;
+  }else if(type==="seedVisit"){
+    const distribution=(db.seedDistributions||[]).find(item=>item.id===m("mSeedDistributionId"));
+    const visitDate=m("mSeedVisitDate"),stage=m("mSeedStage"),notes=m("mSeedNotes");
+    const germinationInput=m("mSeedGermination"),nextVisitDate=m("mSeedNextVisit");
+    const germinationRate=germinationInput===""?null:Number(germinationInput);
+    if(!distribution||!visitDate||!stage||!notes)return toast("Complete the required follow-up fields");
+    if(germinationRate!==null&&(!Number.isFinite(germinationRate)||germinationRate<0||germinationRate>100)){
+      return toast("Germination rate must be between 0 and 100 percent");
+    }
+    if(nextVisitDate&&nextVisitDate<visitDate)return toast("Next visit cannot be earlier than this visit");
+    const visit={id:"sv"+Date.now(),visitDate,stage,germinationRate,notes,nextVisitDate};
+    if(!Array.isArray(distribution.followUps))distribution.followUps=[];
+    distribution.followUps.push(visit);
+    activityText=`Seed follow-up recorded for ${distribution.reference}`;
   }
-  saveDb();closeModal();addActivity(type==="delivery"?"New produce delivery recorded":`${type[0].toUpperCase()+type.slice(1)} transaction completed`);renderPage(currentPage);toast("Transaction saved successfully");
+  saveDb();closeModal();addActivity(activityText|| (type==="delivery"?"New produce delivery recorded":`${type[0].toUpperCase()+type.slice(1)} transaction completed`));renderPage(currentPage);toast(type==="seed"?"Seed distribution recorded":type==="seedVisit"?"Follow-up visit recorded":"Transaction saved successfully");
 }
 function m(id){const el=document.getElementById(id);return el?el.value.trim():null;}
 
 function bindPageActions(page){
   document.querySelectorAll("[data-action]").forEach(el=>el.onclick=e=>{
     const a=el.dataset.action;
-    if(a==="openModal")openModal(el.dataset.modal);
+    if(a==="openModal")openModal(el.dataset.modal,el.dataset.id);
     if(a==="closeModal")closeModal();
     if(a==="submitModal")submitModal(el.dataset.type);
     if(a==="refreshAdminAccounts")loadAdminAccounts();
@@ -705,6 +817,7 @@ function bindPageActions(page){
     if(a==="statement")showStatement(el.dataset.id);
     if(a==="batch")showBatch(el.dataset.id);
     if(a==="farmerHistory")showFarmer(el.dataset.id);
+    if(a==="seedHistory")showSeedHistory(el.dataset.id);
     if(a==="exportCsv")exportCsv(el.dataset.report||page);
     if(a==="exportPdf")exportPdf(el.dataset.report||page);
   });
@@ -770,6 +883,21 @@ function showFarmer(id){
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${f.code} — ${f.name}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><p>${f.phone} · ${f.village}, ${f.sector}, ${f.district}</p><div class="table-wrap">${deliveryTable(ds)}</div></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
   bindPageActions(currentPage);
 }
+function showSeedHistory(id){
+  const distribution=(db.seedDistributions||[]).find(item=>item.id===id);
+  if(!distribution)return toast("Seed distribution not found");
+  const visits=Array.isArray(distribution.followUps)?distribution.followUps.slice().sort((a,b)=>a.visitDate.localeCompare(b.visitDate)):[];
+  const rows=visits.length?visits.map(visit=>`<tr><td>${escapeHtml(visit.visitDate)}</td>
+    <td><span class="status ${statusClass(visit.stage)}">${escapeHtml(visit.stage)}</span></td>
+    <td>${visit.germinationRate===null?"Not recorded":escapeHtml(visit.germinationRate+"%")}</td>
+    <td>${escapeHtml(visit.notes)}</td><td>${escapeHtml(visit.nextVisitDate||"Not scheduled")}</td></tr>`).join("")
+    :`<tr><td colspan="5">No follow-up visits recorded yet.</td></tr>`;
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${escapeHtml(distribution.reference)} — Follow-up history</h3><button class="modal-close" data-action="closeModal">×</button></div>
+    <div class="modal-body"><p>${escapeHtml(distribution.farmerName)} · ${escapeHtml(distribution.crop)} (${escapeHtml(distribution.variety)}) · ${Number(distribution.quantityKg).toLocaleString()} kg</p>
+      <div class="table-wrap"><table><thead><tr><th>Visit date</th><th>Growth stage</th><th>Germination</th><th>Observations</th><th>Next visit</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
+  bindPageActions(currentPage);
+}
 function renderNotifications(){
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal small"><div class="modal-header"><h3>Notifications</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="alert-list">${db.notifications.map(n=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${n.title}</strong><p>${n.text}</p></div></div>`).join("")}</div></div></div></div>`;
   bindPageActions(currentPage);
@@ -790,8 +918,24 @@ function globalSearch(){
     const f=db.farmers.find(x=>x.name.toLowerCase().includes(q)||x.code.toLowerCase().includes(q));showFarmer(f.id);
   }else if(db.deliveries.some(d=>d.receipt.toLowerCase().includes(q))){
     const d=db.deliveries.find(x=>x.receipt.toLowerCase().includes(q));showReceipt(d.id);
-  }else if(db.orders.some(o=>o.number.toLowerCase().includes(q))){
-    renderPage("orders");toast("Order found in the buyer orders list");
+  }else{
+    const canSearchSeeds=["admin","manager","officer","storekeeper","farmer"].includes(session.role);
+    if(canSearchSeeds){
+      const seedRecords=(db.seedDistributions||[]).filter(distribution=>
+        session.role!=="farmer"||distribution.farmerId===session.farmerId
+      );
+      const distribution=seedRecords.find(item=>
+        [item.reference,item.farmerName,item.crop,item.variety].some(value=>String(value||"").toLowerCase().includes(q))
+      );
+      if(distribution){
+        renderPage(session.role==="farmer"?"myseeds":"seedfollowup");
+        showSeedHistory(distribution.id);
+        return;
+      }
+    }
+    if(session.role!=="farmer"&&db.orders.some(o=>o.number.toLowerCase().includes(q))){
+      renderPage("orders");toast("Order found in the buyer orders list");
+    }
   }
 }
 
