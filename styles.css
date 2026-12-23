@@ -83,14 +83,14 @@ button { cursor:pointer; }
 .metric-value { font-size:24px; font-weight:800; margin-top:11px; }
 .metric-foot { margin-top:5px; color:var(--muted); font-size:11px; }
 .metric-foot .positive { color:var(--green-600); font-weight:700; }
-.report-metrics .metric-card:nth-child(1) { background:linear-gradient(135deg,#f3f8e9 0%,#dcefd8 100%); border-color:#d6e6c8; }
-.report-metrics .metric-card:nth-child(1) .metric-icon { background:#dceccb; color:#356b35; }
-.report-metrics .metric-card:nth-child(2) { background:linear-gradient(135deg,#fff9e8 0%,#f4e3bb 100%); border-color:#efdfb9; }
-.report-metrics .metric-card:nth-child(2) .metric-icon { background:#f3e5c4; color:#986a1b; }
-.report-metrics .metric-card:nth-child(3) { background:linear-gradient(135deg,#fff9e8 0%,#f0dfab 100%); border-color:#eee1b9; }
-.report-metrics .metric-card:nth-child(3) .metric-icon { background:#f2e8c8; color:#8a6817; }
-.report-metrics .metric-card:nth-child(4) { background:linear-gradient(135deg,#f7f1e9 0%,#e8d8c8 100%); border-color:#e5d7c9; }
-.report-metrics .metric-card:nth-child(4) .metric-icon { background:#e9dbcc; color:#76583d; }
+.report-metrics .metric-card:nth-child(1) { background:linear-gradient(135deg,#eff8e8 0%,#cfe9d0 100%); border-color:#c9e2c7; }
+.report-metrics .metric-card:nth-child(1) .metric-icon { background:#d8eed6; color:#356b35; }
+.report-metrics .metric-card:nth-child(2) { background:linear-gradient(135deg,#fff4e8 0%,#ffd8b5 100%); border-color:#f0d0b1; }
+.report-metrics .metric-card:nth-child(2) .metric-icon { background:#ffe3c9; color:#a85c1b; }
+.report-metrics .metric-card:nth-child(3) { background:linear-gradient(135deg,#edf8ff 0%,#cfeaff 100%); border-color:#c8e3f5; }
+.report-metrics .metric-card:nth-child(3) .metric-icon { background:#d9efff; color:#286c98; }
+.report-metrics .metric-card:nth-child(4) { background:linear-gradient(135deg,#eef8f3 0%,#d2eaf0 100%); border-color:#cbe2d9; }
+.report-metrics .metric-card:nth-child(4) .metric-icon { background:#d8ece6; color:#2f6f65; }
 .panel { background:white; border:1px solid var(--line); border-radius:10px; margin-bottom:16px; }
 .panel-header { min-height:58px; padding:13px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; }
 .panel-header h3 { margin:0; font-size:14px; }
