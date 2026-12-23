@@ -362,6 +362,9 @@ function pageHeader(title,subtitle,actions="") {
 function metric(title,value,icon,foot="") {
   return `<article class="metric-card"><div class="metric-top"><span>${title}</span><span class="metric-icon">${icon}</span></div><div class="metric-value">${value}</div><div class="metric-foot">${foot}</div></article>`;
 }
+function systemInformation() {
+  return `<section class="panel"><div class="panel-header"><h3>Information for this system</h3></div><div class="panel-body"><p>AgriCollect helps cooperatives manage farmer registration, produce collection, seed distribution, and field follow-up visits.</p></div></section>`;
+}
 function dashboard() {
   if(session.role==="farmer") return farmerDashboard();
   if(session.role==="buyer") return buyerDashboard();
@@ -389,7 +392,7 @@ function dashboard() {
     : "";
   return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
-  adminNotice+`<div class="cards-grid">${cards}</div>
+  adminNotice+`<div class="cards-grid">${cards}</div>`+systemInformation()+`
   <div class="dashboard-grid">
     <section class="panel"><div class="panel-header"><div><h3>Collection trends</h3><p>Monthly accepted produce</p></div></div><div class="panel-body">
       <div class="chart-bars">${[42,68,54,82,76,93].map((h,i)=>`<div class="bar-group"><div class="bar" style="height:${h}%"></div><div class="bar light" style="height:${Math.max(20,h-18)}%"></div><span class="bar-label">${["Jul","Aug","Sep","Oct","Nov","Dec"][i]}</span></div>`).join("")}</div>
@@ -413,7 +416,7 @@ function farmerDashboard() {
   ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}
   ${metric("Seed distributions",seedRecords.length,"&#127793;","Linked to your farm")}
   ${metric("Next seed visit",nextSeedVisit,"&#9716;","Follow-up")}</div>
-  <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
+  ${systemInformation()}<section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
 }
 function buyerDashboard() {
   const os=db.orders.filter(o=>o.buyerId===session.buyerId);
@@ -423,7 +426,7 @@ function buyerDashboard() {
   ${metric("My orders",os.length,"&#9745;","All time")}
   ${metric("Pending",os.filter(o=>o.status==="Pending").length,"&#9716;","Awaiting approval")}
   ${metric("Approved",os.filter(o=>o.status==="Approved").length,"&#10003;","Reserved")}</div>
-  <section class="panel"><div class="panel-header"><h3>Available stock</h3></div><div class="table-wrap">${stockTable(db.batches.filter(b=>b.available>0))}</div></section>`;
+  ${systemInformation()}<section class="panel"><div class="panel-header"><h3>Available stock</h3></div><div class="table-wrap">${stockTable(db.batches.filter(b=>b.available>0))}</div></section>`;
 }
  
 function farmers() {
