@@ -198,7 +198,9 @@ function init() {
     }
     const { data, error } = result;
     if (error) {
-      loginError.textContent = error.message;
+      loginError.textContent = error.message === "Invalid login credentials"
+        ? "Invalid email or password. If you just registered, confirm your email before signing in."
+        : error.message;
       return;
     }
     await activateSupabaseUser(data.user);
@@ -230,11 +232,9 @@ function init() {
         return;
       }
       if(data.session) {
-        const {error:signOutError}=await supabaseClient.auth.signOut();
-        if(signOutError) {
-          message.textContent="Your account was created, but automatic sign-out failed: "+signOutError.message+" Please sign out before continuing.";
-          return;
-        }
+        document.getElementById("signupForm").reset();
+        await activateSupabaseUser(data.user);
+        return;
       }
       document.getElementById("loginEmail").value=document.getElementById("signupEmail").value.trim();
       document.getElementById("signupForm").reset();
@@ -244,7 +244,7 @@ function init() {
       document.getElementById("loginForm").classList.remove("hidden");
       document.getElementById("loginNote").classList.remove("hidden");
       document.getElementById("signupPrompt").classList.remove("hidden");
-      document.getElementById("loginError").textContent="Account created. Check your email if verification is required. A cooperative administrator must approve your account before you can access the system.";
+      document.getElementById("loginError").textContent="Registration submitted. If email confirmation is enabled, check your inbox and confirm your email before signing in.";
     } catch(error) {
       message.textContent="Unable to create your account: "+error.message;
     } finally {
@@ -287,10 +287,12 @@ async function restoreSupabaseSession() {
 
 async function activateSupabaseUser(user) {
   const appMetadata = user.app_metadata || {};
-  const role = appMetadata.role;
+  const requestedRole = user.user_metadata?.requested_role;
+  const publicRoles = ["farmer", "buyer"];
+  const role = appMetadata.role || (publicRoles.includes(requestedRole) ? requestedRole : null);
   if (!Object.prototype.hasOwnProperty.call(roles, role)) {
     document.getElementById("loginError").textContent =
-      "Your account is awaiting approval. Ask a cooperative administrator to approve your requested role, then sign in again.";
+      "This account is not authorized yet. Ask a cooperative administrator to assign your staff role, then sign in again.";
     try {
       const {error}=await supabaseClient.auth.signOut();
       if(error) document.getElementById("loginError").textContent += " Sign-out failed: "+error.message;
