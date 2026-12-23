@@ -186,6 +186,19 @@ create table if not exists public.activity_logs (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.admin_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_user_id uuid references auth.users(id) on delete set null,
+  actor_email text,
+  target_user_id uuid references auth.users(id) on delete set null,
+  target_email text,
+  action text not null check (action in (
+    'account_updated', 'account_disabled', 'account_restored'
+  )),
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists farmers_centre_id_idx
   on public.farmers(collection_centre_id);
 create index if not exists schedules_farmer_date_idx
@@ -206,6 +219,8 @@ create index if not exists notifications_user_date_idx
   on public.notifications(user_id, created_at desc);
 create index if not exists activity_logs_created_at_idx
   on public.activity_logs(created_at desc);
+create index if not exists admin_audit_logs_created_at_idx
+  on public.admin_audit_logs(created_at desc);
 
 alter table public.collection_centres enable row level security;
 alter table public.farmers enable row level security;
@@ -221,3 +236,4 @@ alter table public.stock_losses enable row level security;
 alter table public.produce_prices enable row level security;
 alter table public.notifications enable row level security;
 alter table public.activity_logs enable row level security;
+alter table public.admin_audit_logs enable row level security;

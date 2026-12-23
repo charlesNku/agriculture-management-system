@@ -102,6 +102,7 @@ let db = loadDb();
 let session = null;
 let supabaseClient = null;
 let currentPage = "dashboard";
+let adminAccounts = [];
 
 const navByRole = {
   manager:["dashboard","farmers","deliveries","stock","payments","orders","reports","users"],
@@ -297,9 +298,12 @@ async function activateSupabaseUser(user) {
   const requestedRole = user.user_metadata?.requested_role;
   const publicRoles = ["farmer", "buyer"];
   const role = appMetadata.role || (publicRoles.includes(requestedRole) ? requestedRole : null);
-  if (!Object.prototype.hasOwnProperty.call(roles, role)) {
+  const disabled = appMetadata.account_status === "disabled";
+  if (disabled || !Object.prototype.hasOwnProperty.call(roles, role)) {
     document.getElementById("loginError").textContent =
-      "This account is not authorized yet. Ask a cooperative administrator to assign your staff role, then sign in again.";
+      disabled
+        ? "This account has been disabled. Contact a cooperative administrator for help."
+        : "This account is not authorized yet. Ask a cooperative administrator to assign your staff role, then sign in again.";
     try {
       const {error}=await supabaseClient.auth.signOut();
       if(error) document.getElementById("loginError").textContent += " Sign-out failed: "+error.message;
@@ -366,9 +370,12 @@ function dashboard() {
   ${metric("Pending buyer orders",pendingOrders,"&#9745;", "Awaiting approval")}
   ${metric("Rejected / lost",(rejected+db.losses.reduce((a,l)=>a+l.quantity,0))+" kg","&#9888;", "This month")}
   ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}`;
-  return pageHeader("Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
+  const adminNotice=session.role==="admin"
+    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Account management and admin changes are shared through Supabase. Cooperative records shown here are still stored in this browser only; shared records are not enabled yet.</p></div></section>`
+    : "";
+  return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
-  `<div class="cards-grid">${cards}</div>
+  adminNotice+`<div class="cards-grid">${cards}</div>
   <div class="dashboard-grid">
     <section class="panel"><div class="panel-header"><div><h3>Collection trends</h3><p>Monthly accepted produce</p></div></div><div class="panel-body">
       <div class="chart-bars">${[42,68,54,82,76,93].map((h,i)=>`<div class="bar-group"><div class="bar" style="height:${h}%"></div><div class="bar light" style="height:${Math.max(20,h-18)}%"></div><span class="bar-label">${["Jul","Aug","Sep","Oct","Nov","Dec"][i]}</span></div>`).join("")}</div>
@@ -477,12 +484,124 @@ function reports(){
   <section class="panel"><div class="panel-header"><h3>Produce collection by crop</h3></div><div class="panel-body"><div class="chart-bars">${["Irish potatoes","Maize","Vegetables","Beans"].map((c,i)=>{const h=[85,62,38,28][i];return `<div class="bar-group"><div class="bar" style="height:${h}%"></div><span class="bar-label">${c}</span></div>`}).join("")}</div></div></section>`;
 }
 function users(){
+  if(session.role==="admin") return adminUsers();
   return pageHeader("Users & system settings","Manage accounts, roles and collection centres")+
-  `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Sign-in accounts</h3></div><div class="panel-body"><p>Create and deactivate accounts in Supabase under <strong>Authentication → Users</strong>. Assign each user's role in trusted <code>app_metadata.role</code>; this application does not create Supabase accounts from the browser.</p><p class="muted">Use one account per person. Do not share administrator passwords.</p></div></section>
-  <section class="panel"><div class="panel-header"><h3>Collection centres</h3><button class="table-action" data-action="openModal" data-modal="centre">+ Add</button></div><div class="panel-body table-wrap"><table><thead><tr><th>Centre</th><th>District</th><th>Capacity</th><th>Usage</th></tr></thead><tbody>${db.centres.map(c=>{const pct=Math.round(c.occupied/c.capacity*100);return `<tr><td>${c.name}</td><td>${c.district}</td><td>${c.capacity.toLocaleString()} kg</td><td><div class="stock-meter"><span style="width:${pct}%"></span></div><small>${pct}%</small></td></tr>`}).join("")}</tbody></table></div></section></div>`;
+  `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Sign-in accounts</h3></div><div class="panel-body"><p>Sign-in accounts are managed by a system administrator. Contact your administrator if you need an account or role change.</p><p class="muted">Use one account per person. Do not share administrator passwords.</p></div></section>${centresPanel()}</div>`;
 }
-function centres(){return users();}
-
+function adminUsers(){
+  return pageHeader("Administrator dashboard","Review registered accounts, update roles and manage access")+
+  `<section class="panel"><div class="panel-header"><div><h3>Registered accounts</h3><p>Changes apply to Supabase Authentication accounts.</p></div><button class="secondary-btn" data-action="refreshAdminAccounts">Refresh</button></div>
+    <div class="panel-body"><p class="muted">Disabling blocks future sign-ins; an already-open session may remain active until its token expires. Cooperative records are still browser-local.</p><div id="adminAccountFeedback" class="muted" role="status" aria-live="polite">Loading registered accounts...</div>
+      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name or email" aria-label="Search registered accounts"></div>
+      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Email verified</th><th>Access</th><th>Registered</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody id="adminAccountRows"></tbody></table></div>
+    </div>
+  </section>
+  <section class="panel"><div class="panel-header"><div><h3>Administrator activity</h3><p>Recent account changes made by administrators</p></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Action</th><th>Administrator</th><th>Account</th><th>Details</th><th>Date</th></tr></thead><tbody id="adminAuditRows"><tr><td colspan="5">Loading activity...</td></tr></tbody></table></div>
+  </section>`;
+}
+function centresPanel(){
+  return `<section class="panel"><div class="panel-header"><h3>Collection centres</h3><button class="table-action" data-action="openModal" data-modal="centre">+ Add</button></div><div class="panel-body table-wrap"><table><thead><tr><th>Centre</th><th>District</th><th>Capacity</th><th>Usage</th></tr></thead><tbody>${db.centres.map(c=>{const pct=Math.round(c.occupied/c.capacity*100);return `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.district)}</td><td>${c.capacity.toLocaleString()} kg</td><td><div class="stock-meter"><span style="width:${pct}%"></span></div><small>${pct}%</small></td></tr>`}).join("")}</tbody></table></div></section>`;
+}
+function centres(){
+  return pageHeader("Collection centres","Manage cooperative storage locations",
+    `<button class="primary-btn" data-action="openModal" data-modal="centre">+ Add centre</button>`)+
+    centresPanel();
+}
+async function loadAdminAccounts(){
+  const feedback=document.getElementById("adminAccountFeedback");
+  if(!feedback)return;
+  feedback.textContent="Loading registered accounts...";
+  try{
+    const {data,error}=await supabaseClient.functions.invoke("admin-users",{body:{action:"list"}});
+    if(error)throw error;
+    if(!Array.isArray(data?.users)||!Array.isArray(data?.auditLogs)){
+      throw new Error("The admin service returned an unexpected response.");
+    }
+    adminAccounts=data.users;
+    document.getElementById("adminAccountRows").innerHTML=adminAccounts.length
+      ? adminAccounts.map(renderAdminAccount).join("")
+      : `<tr><td colspan="8">No registered accounts found.</td></tr>`;
+    document.getElementById("adminAuditRows").innerHTML=data.auditLogs.length
+      ? data.auditLogs.map(renderAdminAudit).join("")
+      : `<tr><td colspan="5">No administrator actions recorded yet.</td></tr>`;
+    feedback.textContent=`${adminAccounts.length} account${adminAccounts.length===1?"":"s"} loaded.`;
+    filterAdminAccounts();
+  }catch(error){
+    feedback.textContent="Could not load accounts: "+error.message;
+    document.getElementById("adminAccountRows").innerHTML=`<tr><td colspan="8">Account list unavailable.</td></tr>`;
+    document.getElementById("adminAuditRows").innerHTML=`<tr><td colspan="5">Activity unavailable.</td></tr>`;
+  }
+}
+function renderAdminAccount(account){
+  const roleOptions=Object.entries(roles).map(([role,label])=>
+    `<option value="${role}" ${account.role===role?"selected":""}>${escapeHtml(label)}</option>`
+  ).join("");
+  const unassigned=Object.prototype.hasOwnProperty.call(roles,account.role)
+    ? ""
+    : `<option value="" selected disabled>Unassigned</option>`;
+  return `<tr data-admin-account="${escapeHtml(account.id)}">
+    <td><input id="admin-name-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.name)}" aria-label="Account name"></td>
+    <td>${escapeHtml(account.email||"")}</td>
+    <td><select id="admin-role-${escapeHtml(account.id)}" aria-label="Account role">${unassigned}${roleOptions}</select></td>
+    <td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td>
+    <td><span class="status ${account.disabled?"red":"green"}">${account.disabled?"Disabled":"Active"}</span></td>
+    <td>${escapeHtml(formatAdminDate(account.createdAt))}</td>
+    <td>${escapeHtml(formatAdminDate(account.lastSignInAt))}</td>
+    <td><button class="table-action" data-action="saveAdminAccount" data-id="${escapeHtml(account.id)}">Save</button>
+      <button class="table-action" data-action="toggleAdminAccount" data-id="${escapeHtml(account.id)}">${account.disabled?"Restore":"Disable"}</button></td>
+  </tr>`;
+}
+function renderAdminAudit(entry){
+  const actionLabels={
+    account_updated:"Account updated",
+    account_disabled:"Account disabled",
+    account_restored:"Account restored"
+  };
+  const details=entry.details||{};
+  const roleLabel=roles[details.role]||"Unknown role";
+  const accessLabel=details.disabled?"Disabled":"Active";
+  return `<tr><td>${escapeHtml(actionLabels[entry.action]||"Account activity")}</td>
+    <td>${escapeHtml(entry.actor_email||"Unknown administrator")}</td>
+    <td>${escapeHtml(entry.target_email||"Account unavailable")}</td>
+    <td>${escapeHtml(roleLabel)} · ${escapeHtml(accessLabel)}</td>
+    <td>${escapeHtml(formatAdminDate(entry.created_at))}</td></tr>`;
+}
+function formatAdminDate(value){
+  if(!value)return "Never";
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
+}
+function filterAdminAccounts(){
+  const search=document.getElementById("adminAccountSearch");
+  if(!search)return;
+  const query=search.value.trim().toLowerCase();
+  document.querySelectorAll("#adminAccountRows tr[data-admin-account]").forEach(row=>{
+    row.style.display=row.textContent.toLowerCase().includes(query)?"":"none";
+  });
+}
+async function saveAdminAccount(id,toggleAccess){
+  const account=adminAccounts.find(item=>item.id===id);
+  if(!account)return toast("Account no longer exists. Refresh the list.");
+  const fullName=document.getElementById("admin-name-"+id).value.trim();
+  const role=document.getElementById("admin-role-"+id).value;
+  const disabled=toggleAccess?!account.disabled:account.disabled;
+  if(!fullName||!role)return toast("Enter a name and select a role.");
+  if(toggleAccess&&disabled&&!window.confirm(`Disable access for ${account.email}?`))return;
+  const feedback=document.getElementById("adminAccountFeedback");
+  feedback.textContent="Saving account changes...";
+  try{
+    const {error}=await supabaseClient.functions.invoke("admin-users",{body:{
+      action:"update",userId:id,fullName,role,disabled
+    }});
+    if(error)throw error;
+    toast(toggleAccess?(disabled?"Account disabled":"Account restored"):"Account updated");
+    await loadAdminAccounts();
+  }catch(error){
+    feedback.textContent="Could not save account changes: "+error.message;
+    toast("Account update failed");
+  }
+}
 function openModal(type,id){
   let title="",body="",footer="";
   if(type==="farmer"){
@@ -577,6 +696,9 @@ function bindPageActions(page){
     if(a==="openModal")openModal(el.dataset.modal);
     if(a==="closeModal")closeModal();
     if(a==="submitModal")submitModal(el.dataset.type);
+    if(a==="refreshAdminAccounts")loadAdminAccounts();
+    if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
+    if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
     if(a==="approveOrder")approveOrder(el.dataset.id);
     if(a==="rejectOrder")rejectOrder(el.dataset.id);
     if(a==="receipt")showReceipt(el.dataset.id);
@@ -597,6 +719,9 @@ function bindPageActions(page){
       });
     };
   }
+  if(page==="users"&&session.role==="admin")loadAdminAccounts();
+  const adminSearch=document.getElementById("adminAccountSearch");
+  if(adminSearch)adminSearch.oninput=filterAdminAccounts;
 }
 function filterFarmers(){
   const q=document.getElementById("farmerSearch").value.toLowerCase();

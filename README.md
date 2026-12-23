@@ -19,20 +19,30 @@ The login uses Supabase Auth. Before deploying:
 1. In Supabase, open **Project Settings → API Keys** and copy the **publishable** key (or legacy `anon` key). Never use a `service_role` or secret key in this frontend.
 2. Edit `supabase-config.js` and replace `PASTE_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE` with that public key. The project URL is already set.
 3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
-4. To assign a staff role, use the Supabase SQL Editor. Replace the email and role below with the staff account and one of `admin`, `manager`, `officer`, `inspector`, `storekeeper`, `finance`, or `transport`:
+4. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create the administrator audit table. It is safe to rerun the schema file.
+5. Deploy the protected administrator Edge Function. Install the Supabase CLI, log in, and link this project:
+
+   ```powershell
+   supabase login
+   supabase link --project-ref ikkfumdlfwznagvokntf
+   supabase functions deploy admin-users
+   ```
+
+   The function uses Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. Never put that key in `supabase-config.js` or frontend code.
+6. To give the initial administrator access, first register that email in the app, then run this in the Supabase SQL Editor. Replace the example email with the administrator account:
 
    ```sql
    update auth.users
    set raw_app_meta_data =
-     coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('role', 'manager')
-   where email = 'manager@example.com';
+     coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('role', 'admin')
+   where email = 'admin@example.com';
    ```
 
-   Users must sign out and back in after a staff role change. A self-registered farmer or buyer can be linked to a cooperative record later by an administrator. Never grant a staff role based on public registration metadata.
-5. In **Authentication → URL Configuration**, set the Site URL to your deployed website and add its URL to the redirect allow list. Add `http://localhost:5500` for local testing.
-6. Deploy the changed files to Vercel. Share the deployed website URL with users; they do not need access to your Vercel account to visit it.
+   The administrator must sign out and back in after the role change. The dashboard can list accounts, update names and roles, disable/restore access, and show administrator account changes. It prevents disabling or demoting the last active administrator.
+7. In **Authentication → URL Configuration**, set the Site URL to your deployed website and add its URL to the redirect allow list. Add `http://localhost:5500` for local testing.
+8. Deploy the changed frontend files to Vercel. Share the deployed website URL with users; they do not need access to your Vercel account to visit it.
 
-The role controls the displayed menus only. This static MVP stores cooperative transactions in each browser's `localStorage`; data is not shared between users or devices and the browser UI is not a security boundary. Self-registration does not create/link a farmer or buyer database record. Do not use it for real cooperative records or sensitive information until the data is moved to Supabase tables with row-level security (RLS) and all role permissions are enforced by database policies or a trusted backend.
+The role controls the displayed menus only. This static MVP still stores cooperative transactions in each browser's `localStorage`; data is not shared between users or devices, and the admin dashboard cannot yet control those transaction records. Disabling an account blocks future sign-ins, but an already-open session may remain active until its access token expires. The administrator activity list currently records account changes only. Self-registration does not create/link a farmer or buyer database record. Do not use it for real cooperative records or sensitive information until transaction data is moved to Supabase tables with row-level security (RLS) and all role permissions are enforced by database policies or a trusted backend.
 
 ## Supabase database schema
 
