@@ -232,9 +232,16 @@ function init() {
         return;
       }
       if(data.session) {
-        document.getElementById("signupForm").reset();
-        await activateSupabaseUser(data.user);
-        return;
+        try {
+          const {error:signOutError}=await supabaseClient.auth.signOut();
+          if(signOutError) {
+            message.textContent="Your account was created, but automatic sign-out failed: "+signOutError.message+" Please sign out before continuing.";
+            return;
+          }
+        } catch(error) {
+          message.textContent="Your account was created, but automatic sign-out failed: "+error.message+" Please sign out before continuing.";
+          return;
+        }
       }
       document.getElementById("loginEmail").value=document.getElementById("signupEmail").value.trim();
       document.getElementById("signupForm").reset();
@@ -244,7 +251,7 @@ function init() {
       document.getElementById("loginForm").classList.remove("hidden");
       document.getElementById("loginNote").classList.remove("hidden");
       document.getElementById("signupPrompt").classList.remove("hidden");
-      document.getElementById("loginError").textContent="Registration submitted. If email confirmation is enabled, check your inbox and confirm your email before signing in.";
+      document.getElementById("loginError").textContent="Account created and saved. Sign in with your new credentials. If email confirmation is enabled, confirm your email first.";
     } catch(error) {
       message.textContent="Unable to create your account: "+error.message;
     } finally {

@@ -18,7 +18,7 @@ The login uses Supabase Auth. Before deploying:
 
 1. In Supabase, open **Project Settings → API Keys** and copy the **publishable** key (or legacy `anon` key). Never use a `service_role` or secret key in this frontend.
 2. Edit `supabase-config.js` and replace `PASTE_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE` with that public key. The project URL is already set.
-3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. If email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
+3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
 4. To assign a staff role, use the Supabase SQL Editor. Replace the email and role below with the staff account and one of `admin`, `manager`, `officer`, `inspector`, `storekeeper`, `finance`, or `transport`:
 
    ```sql
