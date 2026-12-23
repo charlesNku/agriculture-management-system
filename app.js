@@ -477,7 +477,7 @@ function reports(){
   return pageHeader("Reports & analytics","Filter, review and export cooperative performance",
     `<button class="secondary-btn" data-action="exportCsv" data-report="deliveries">Export CSV</button><button class="primary-btn" data-action="exportPdf" data-report="deliveries">Print PDF</button>`)+
   `<div class="panel"><div class="panel-body"><div class="toolbar"><input type="date" value="2026-12-01"><input type="date" value="2026-12-31"><select><option>All crops</option><option>Irish potatoes</option><option>Maize</option></select><select><option>All centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div></div></div>
-  <div class="cards-grid">${metric("Collected",db.deliveries.reduce((a,d)=>a+d.accepted,0)+" kg","&#9878;","Accepted")
+  <div class="cards-grid report-metrics">${metric("Collected",db.deliveries.reduce((a,d)=>a+d.accepted,0)+" kg","&#9878;","Accepted")
   }${metric("Rejected",db.deliveries.reduce((a,d)=>a+d.rejected,0)+" kg","&#9888;","Inspected")}
   ${metric("Sales",money(db.orders.filter(o=>o.status==="Approved").reduce((a,o)=>a+o.quantity*400,0)),"&#36;","Approved orders")}
   ${metric("Outstanding",money(db.deliveries.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Farmer balances")}</div>
