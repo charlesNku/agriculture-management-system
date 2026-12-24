@@ -33,12 +33,22 @@ function accountSummary(user: User) {
   const requestedRole = user.user_metadata?.requested_role;
   const role = user.app_metadata?.role ||
     (requestedRole === "farmer" || requestedRole === "buyer" ? requestedRole : "");
+  const farmerLocation = role === "farmer"
+    ? {
+      phone: user.user_metadata?.phone,
+      district: user.user_metadata?.district,
+      sector: user.user_metadata?.sector,
+      cell: user.user_metadata?.cell,
+      village: user.user_metadata?.village
+    }
+    : {};
 
   return {
     id: user.id,
     email: user.email,
     name: user.user_metadata?.full_name || user.user_metadata?.name || "",
     role,
+    ...farmerLocation,
     disabled: isDisabled(user),
     emailVerified: Boolean(user.email_confirmed_at),
     createdAt: user.created_at,

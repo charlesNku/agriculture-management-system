@@ -75,6 +75,29 @@
             <option value="farmer">Farmer</option>
             <option value="buyer">Buyer</option>
           </select>
+          <fieldset id="signupFarmerLocation" class="signup-location-grid hidden">
+            <legend>Farmer contact and farm location</legend>
+            <div class="signup-location-field">
+              <label for="signupPhone">Phone number</label>
+              <input id="signupPhone" type="tel" maxlength="32" autocomplete="tel" inputmode="tel" />
+            </div>
+            <div class="signup-location-field">
+              <label for="signupDistrict">District</label>
+              <input id="signupDistrict" type="text" maxlength="120" autocomplete="address-level2" />
+            </div>
+            <div class="signup-location-field">
+              <label for="signupSector">Sector</label>
+              <input id="signupSector" type="text" maxlength="120" />
+            </div>
+            <div class="signup-location-field">
+              <label for="signupCell">Cell</label>
+              <input id="signupCell" type="text" maxlength="120" />
+            </div>
+            <div class="signup-location-field">
+              <label for="signupVillage">Village</label>
+              <input id="signupVillage" type="text" maxlength="120" />
+            </div>
+          </fieldset>
           <label for="signupPassword">Password (at least 8 characters)</label>
           <input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required />
           <label for="signupPasswordConfirm">Confirm password</label>

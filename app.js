@@ -173,6 +173,19 @@ function init() {
     document.querySelector("#loginForm button[type=submit]").disabled = true;
     document.querySelector("#signupForm button[type=submit]").disabled = true;
   }
+  const signupRole=document.getElementById("signupRole");
+  const signupFarmerLocation=document.getElementById("signupFarmerLocation");
+  const farmerLocationInputs=Array.from(signupFarmerLocation.querySelectorAll("input"));
+  const updateSignupLocation=()=>{
+    const isFarmer=signupRole.value==="farmer";
+    signupFarmerLocation.classList.toggle("hidden",!isFarmer);
+    farmerLocationInputs.forEach(input=>{
+      input.required=isFarmer;
+      if(!isFarmer)input.value="";
+    });
+  };
+  signupRole.onchange=updateSignupLocation;
+  updateSignupLocation();
   document.getElementById("showSignup").onclick=()=>{
     document.getElementById("loginForm").classList.add("hidden");
     document.getElementById("loginNote").classList.add("hidden");
@@ -181,6 +194,7 @@ function init() {
     document.getElementById("loginPrompt").classList.remove("hidden");
     document.getElementById("signupMessage").textContent="";
     document.getElementById("loginError").textContent="";
+    updateSignupLocation();
   };
   document.getElementById("showLogin").onclick=()=>{
     document.getElementById("signupForm").classList.add("hidden");
@@ -228,9 +242,21 @@ function init() {
     const message=document.getElementById("signupMessage");
     const submit=document.querySelector("#signupForm button[type=submit]");
     const password=document.getElementById("signupPassword").value;
+    const requestedRole=document.getElementById("signupRole").value;
+    const farmerLocation={
+      phone:document.getElementById("signupPhone").value.trim(),
+      district:document.getElementById("signupDistrict").value.trim(),
+      sector:document.getElementById("signupSector").value.trim(),
+      cell:document.getElementById("signupCell").value.trim(),
+      village:document.getElementById("signupVillage").value.trim()
+    };
     message.textContent="";
     if(password!==document.getElementById("signupPasswordConfirm").value){
       message.textContent="The passwords do not match.";
+      return;
+    }
+    if(requestedRole==="farmer"&&Object.values(farmerLocation).some(value=>!value)){
+      message.textContent="Enter your phone number and the district, sector, cell, and village where your farm is located.";
       return;
     }
     submit.disabled=true;
@@ -241,7 +267,8 @@ function init() {
         password,
         options:{data:{
           full_name:document.getElementById("signupName").value.trim(),
-          requested_role:document.getElementById("signupRole").value
+          requested_role:requestedRole,
+          ...(requestedRole==="farmer"?farmerLocation:{})
         }}
       });
       if(error) {
@@ -262,6 +289,7 @@ function init() {
       }
       document.getElementById("loginEmail").value=document.getElementById("signupEmail").value.trim();
       document.getElementById("signupForm").reset();
+      updateSignupLocation();
       message.textContent="";
       document.getElementById("signupForm").classList.add("hidden");
       document.getElementById("loginPrompt").classList.add("hidden");
@@ -567,8 +595,8 @@ function adminUsers(){
   return pageHeader("Administrator dashboard","Review registered accounts, update roles and manage access")+
   `<section class="panel"><div class="panel-header"><div><h3>Registered accounts</h3><p>Changes apply to Supabase Authentication accounts.</p></div><button class="secondary-btn" data-action="refreshAdminAccounts">Refresh</button></div>
     <div class="panel-body"><p class="muted">Disabling blocks future sign-ins; an already-open session may remain active until its token expires. Cooperative records are still browser-local.</p><div id="adminAccountFeedback" class="muted" role="status" aria-live="polite">Loading registered accounts...</div>
-      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name or email" aria-label="Search registered accounts"></div>
-      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Email verified</th><th>Access</th><th>Registered</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody id="adminAccountRows"></tbody></table></div>
+      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name, email, phone or location" aria-label="Search registered accounts"></div>
+      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Phone</th><th>Farmer location</th><th>Email verified</th><th>Access</th><th>Registered</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody id="adminAccountRows"></tbody></table></div>
     </div>
   </section>
   <section class="panel"><div class="panel-header"><div><h3>Administrator activity</h3><p>Recent account changes made by administrators</p></div></div>
@@ -596,7 +624,7 @@ async function loadAdminAccounts(){
     adminAccounts=data.users;
     document.getElementById("adminAccountRows").innerHTML=adminAccounts.length
       ? adminAccounts.map(renderAdminAccount).join("")
-      : `<tr><td colspan="8">No registered accounts found.</td></tr>`;
+      : `<tr><td colspan="10">No registered accounts found.</td></tr>`;
     document.getElementById("adminAuditRows").innerHTML=data.auditLogs.length
       ? data.auditLogs.map(renderAdminAudit).join("")
       : `<tr><td colspan="5">No administrator actions recorded yet.</td></tr>`;
@@ -604,7 +632,7 @@ async function loadAdminAccounts(){
     filterAdminAccounts();
   }catch(error){
     feedback.textContent="Could not load accounts: "+error.message;
-    document.getElementById("adminAccountRows").innerHTML=`<tr><td colspan="8">Account list unavailable.</td></tr>`;
+    document.getElementById("adminAccountRows").innerHTML=`<tr><td colspan="10">Account list unavailable.</td></tr>`;
     document.getElementById("adminAuditRows").innerHTML=`<tr><td colspan="5">Activity unavailable.</td></tr>`;
   }
 }
@@ -615,10 +643,26 @@ function renderAdminAccount(account){
   const unassigned=Object.prototype.hasOwnProperty.call(roles,account.role)
     ? ""
     : `<option value="" selected disabled>Unassigned</option>`;
+  const locationParts=[
+    ["District",account.district],["Sector",account.sector],
+    ["Cell",account.cell],["Village",account.village]
+  ].filter(([,value])=>typeof value==="string"&&value.trim());
+  const farmerPhone=account.role==="farmer"
+    ? typeof account.phone==="string"&&account.phone.trim()
+      ? escapeHtml(account.phone)
+      : "Not recorded"
+    : "—";
+  const farmerLocation=account.role==="farmer"
+    ? locationParts.length
+      ? locationParts.map(([label,value])=>`${label}: ${escapeHtml(value)}`).join(", ")
+      : "Not recorded"
+    : "—";
   return `<tr data-admin-account="${escapeHtml(account.id)}">
     <td><input id="admin-name-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.name)}" aria-label="Account name"></td>
     <td>${escapeHtml(account.email||"")}</td>
     <td><select id="admin-role-${escapeHtml(account.id)}" aria-label="Account role">${unassigned}${roleOptions}</select></td>
+    <td>${farmerPhone}</td>
+    <td>${farmerLocation}</td>
     <td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td>
     <td><span class="status ${account.disabled?"red":"green"}">${account.disabled?"Disabled":"Active"}</span></td>
     <td>${escapeHtml(formatAdminDate(account.createdAt))}</td>
