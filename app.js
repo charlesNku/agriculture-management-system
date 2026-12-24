@@ -112,7 +112,7 @@ let adminAccounts = [];
 
 const navByRole = {
   manager:["dashboard","farmers","seedfollowup","deliveries","stock","payments","orders","reports","users"],
-  admin:["dashboard","seedfollowup","users","centres","reports"],
+  admin:["dashboard","farmers","seedfollowup","schedules","deliveries","inspections","stock","payments","orders","dispatches","reports","users","centres"],
   officer:["dashboard","farmers","seedfollowup","schedules","deliveries"],
   inspector:["dashboard","inspections","deliveries"],
   storekeeper:["dashboard","seedfollowup","stock","dispatches","schedules"],
