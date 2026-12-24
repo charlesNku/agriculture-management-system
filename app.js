@@ -352,7 +352,7 @@ function renderNav() {
 function renderPage(page) {
   currentPage=page; renderNav();
   const content=document.getElementById("pageContent");
-  const renderers={dashboard, farmers, schedules, seedfollowup, myseeds, deliveries, inspections, stock, payments, orders, dispatches, reports, users, centres, mydeliveries, myschedule, mypayments, produce, myorders};
+  const renderers={dashboard, farmers, schedules, seedfollowup:seedFollowup, myseeds, deliveries, inspections, stock, payments, orders, dispatches, reports, users, centres, mydeliveries, myschedule, mypayments, produce, myorders};
   content.innerHTML=(renderers[page]||dashboard)();
   bindPageActions(page);
 }
