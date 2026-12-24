@@ -723,13 +723,14 @@ function openModal(type,id){
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
   if(type==="delivery"){const calc=()=>{const g=Number(document.getElementById("mGross").value||0),c=Number(document.getElementById("mContainer").value||0);document.getElementById("mNet").value=Math.max(0,g-c)};document.getElementById("mGross").oninput=calc;document.getElementById("mContainer").oninput=calc;calc();}
   if(type==="inspection"){const d=db.deliveries.find(x=>x.id===document.getElementById("mDelivery").value);document.getElementById("mNetRef").value=d?.net||0;document.getElementById("mDelivery").onchange=e=>{const x=db.deliveries.find(y=>y.id===e.target.value);document.getElementById("mNetRef").value=x?.net||0;document.getElementById("mAccepted").value=x?.accepted||0;document.getElementById("mRejected").value=x?.rejected||0};}
+  bindActionButtons(document.getElementById("modalRoot"),currentPage);
 }
 function closeModal(){document.getElementById("modalRoot").innerHTML="";}
 
 function submitModal(type){
   let activityText="";
   if(type==="farmer"){
-    if(!m("mName")||!m("mPhone"))return toast("Please complete required fields");
+    if(["mName","mPhone","mDistrict","mSector","mVillage","mCentre"].some(id=>!m(id)))return toast("Please complete all required farmer fields");
     const code="F"+String(db.farmers.length+1).padStart(3,"0");
     db.farmers.push({id:"f"+Date.now(),code,name:m("mName"),phone:m("mPhone"),district:m("mDistrict"),sector:m("mSector"),village:m("mVillage"),centre:m("mCentre"),crops:m("mCrops")||"Not recorded",status:"Active"});
   }else if(type==="delivery"){
@@ -805,8 +806,8 @@ function submitModal(type){
 }
 function m(id){const el=document.getElementById(id);return el?el.value.trim():null;}
 
-function bindPageActions(page){
-  document.querySelectorAll("[data-action]").forEach(el=>el.onclick=e=>{
+function bindActionButtons(root,page){
+  root.querySelectorAll("[data-action]").forEach(el=>el.onclick=e=>{
     const a=el.dataset.action;
     if(a==="openModal")openModal(el.dataset.modal,el.dataset.id);
     if(a==="closeModal")closeModal();
@@ -824,6 +825,9 @@ function bindPageActions(page){
     if(a==="exportCsv")exportCsv(el.dataset.report||page);
     if(a==="exportPdf")exportPdf(el.dataset.report||page);
   });
+}
+function bindPageActions(page){
+  bindActionButtons(document,page);
   if(document.getElementById("farmerSearch")){
     document.getElementById("farmerSearch").oninput=filterFarmers;
   }
