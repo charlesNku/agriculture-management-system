@@ -52,6 +52,8 @@ The initial database schema is in `supabase/schema.sql`. In the Supabase dashboa
 
 ## Data
 
+Farmer records include name, phone, district, sector, cell, village, collection centre, and crops. New farmer entries require the complete location hierarchy; older records without a cell show "Not recorded."
+
 Sample cooperative data is persisted in browser `localStorage`. To reset it, run this in the browser console:
 
 ```javascript

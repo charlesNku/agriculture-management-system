@@ -25,11 +25,11 @@ const seed = {
     {id:"u9",name:"Kigali Foods Ltd",email:"buyer@agricollect.rw",role:"buyer",buyerId:"b1",active:true}
   ],
   farmers: [
-    {id:"f1",code:"F001",name:"Mukamana Jane",phone:"0788123456",district:"Huye",sector:"Tumba",village:"Kamonyi",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
-    {id:"f2",code:"F002",name:"Niyonzima Eric",phone:"0788234567",district:"Musanze",sector:"Muhoza",village:"Kabona",centre:"Musanze North",crops:"Maize, Beans",status:"Active"},
-    {id:"f3",code:"F003",name:"Uwimana Grace",phone:"0788345678",district:"Rubavu",sector:"Gisenyi",village:"Nyamyumba",centre:"Rubavu West",crops:"Vegetables",status:"Active"},
-    {id:"f4",code:"F004",name:"Habimana Paul",phone:"0788456789",district:"Huye",sector:"Ngoma",village:"Kigoma",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
-    {id:"f5",code:"F005",name:"Kamanzi Alice",phone:"0788567890",district:"Nyagatare",sector:"Rwempasha",village:"Nyagatare",centre:"Nyagatare East",crops:"Maize",status:"Active"}
+    {id:"f1",code:"F001",name:"Mukamana Jane",phone:"0788123456",district:"Huye",sector:"Tumba",cell:"",village:"Kamonyi",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
+    {id:"f2",code:"F002",name:"Niyonzima Eric",phone:"0788234567",district:"Musanze",sector:"Muhoza",cell:"",village:"Kabona",centre:"Musanze North",crops:"Maize, Beans",status:"Active"},
+    {id:"f3",code:"F003",name:"Uwimana Grace",phone:"0788345678",district:"Rubavu",sector:"Gisenyi",cell:"",village:"Nyamyumba",centre:"Rubavu West",crops:"Vegetables",status:"Active"},
+    {id:"f4",code:"F004",name:"Habimana Paul",phone:"0788456789",district:"Huye",sector:"Ngoma",cell:"",village:"Kigoma",centre:"Huye Central",crops:"Irish potatoes",status:"Active"},
+    {id:"f5",code:"F005",name:"Kamanzi Alice",phone:"0788567890",district:"Nyagatare",sector:"Rwempasha",cell:"",village:"Nyagatare",centre:"Nyagatare East",crops:"Maize",status:"Active"}
   ],
   centres: [
     {id:"c1",name:"Huye Central",district:"Huye",capacity:50000,occupied:19000,active:true},
@@ -88,9 +88,17 @@ function loadDb() {
   const parsed = JSON.parse(saved);
   let removedLegacyPasswords = false;
   let addedSeedDistributions = false;
+  let addedFarmerCells = false;
   if (!Array.isArray(parsed.seedDistributions)) {
     parsed.seedDistributions = [];
     addedSeedDistributions = true;
+  }
+  if (Array.isArray(parsed.farmers)) {
+    parsed.farmers = parsed.farmers.map(farmer => {
+      if (Object.prototype.hasOwnProperty.call(farmer, "cell")) return farmer;
+      addedFarmerCells = true;
+      return { ...farmer, cell: "" };
+    });
   }
   if (Array.isArray(parsed.users)) {
     parsed.users = parsed.users.map(user => {
@@ -100,7 +108,7 @@ function loadDb() {
       return safeUser;
     });
   }
-  if (removedLegacyPasswords || addedSeedDistributions) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+  if (removedLegacyPasswords || addedSeedDistributions || addedFarmerCells) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
   return parsed;
 }
 function saveDb() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
@@ -434,7 +442,7 @@ function farmers() {
     `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
-  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>Location</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${f.code}</strong></td><td>${escapeHtml(f.name)}</td><td>${f.phone}</td><td>${f.district}, ${f.sector}</td><td>${f.centre}</td><td>${f.crops}</td><td><span class="status green">${f.status}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${f.id}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`;
+  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`;
 }
 function deliveryTable(rows) {
   if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
@@ -673,7 +681,7 @@ function openModal(type,id){
   let title="",body="",footer="";
   if(type==="farmer"){
     title="Register farmer";
-    body=`<div class="form-grid"><div class="field"><label>Farmer name *</label><input id="mName" required></div><div class="field"><label>Phone number *</label><input id="mPhone" required></div><div class="field"><label>District *</label><input id="mDistrict" required></div><div class="field"><label>Sector *</label><input id="mSector" required></div><div class="field"><label>Village *</label><input id="mVillage" required></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
+    body=`<div class="form-grid"><div class="field"><label for="mName">Farmer name *</label><input id="mName" maxlength="120" required></div><div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" autocomplete="tel" required></div><div class="field"><label for="mDistrict">District *</label><input id="mDistrict" required></div><div class="field"><label for="mSector">Sector *</label><input id="mSector" required></div><div class="field"><label for="mCell">Cell *</label><input id="mCell" required></div><div class="field"><label for="mVillage">Village *</label><input id="mVillage" required></div><div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre" required>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label for="mCrops">Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
   }else if(type==="delivery"){
     title="Record produce delivery";
     body=`<div class="form-grid"><div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
@@ -730,9 +738,9 @@ function closeModal(){document.getElementById("modalRoot").innerHTML="";}
 function submitModal(type){
   let activityText="";
   if(type==="farmer"){
-    if(["mName","mPhone","mDistrict","mSector","mVillage","mCentre"].some(id=>!m(id)))return toast("Please complete all required farmer fields");
+    if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCentre"].some(id=>!m(id)))return toast("Please complete all required farmer and location fields");
     const code="F"+String(db.farmers.length+1).padStart(3,"0");
-    db.farmers.push({id:"f"+Date.now(),code,name:m("mName"),phone:m("mPhone"),district:m("mDistrict"),sector:m("mSector"),village:m("mVillage"),centre:m("mCentre"),crops:m("mCrops")||"Not recorded",status:"Active"});
+    db.farmers.push({id:"f"+Date.now(),code,name:m("mName"),phone:m("mPhone"),district:m("mDistrict"),sector:m("mSector"),cell:m("mCell"),village:m("mVillage"),centre:m("mCentre"),crops:m("mCrops")||"Not recorded",status:"Active"});
   }else if(type==="delivery"){
     const gross=Number(m("mGross")),container=Number(m("mContainer")),net=gross-container;
     if(gross<=0||container<0||net<=0)return toast("Gross weight must exceed container weight");
@@ -887,7 +895,15 @@ function showBatch(id){
 }
 function showFarmer(id){
   const f=db.farmers.find(x=>x.id===id),ds=db.deliveries.filter(d=>d.farmerId===id);
-  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${f.code} — ${f.name}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><p>${f.phone} · ${f.village}, ${f.sector}, ${f.district}</p><div class="table-wrap">${deliveryTable(ds)}</div></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${escapeHtml(f.code)} — ${escapeHtml(f.name)}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="receipt-grid">
+    <div><span>Phone</span><strong>${escapeHtml(f.phone)}</strong></div>
+    <div><span>District</span><strong>${escapeHtml(f.district)}</strong></div>
+    <div><span>Sector</span><strong>${escapeHtml(f.sector)}</strong></div>
+    <div><span>Cell</span><strong>${escapeHtml(f.cell||"Not recorded")}</strong></div>
+    <div><span>Village</span><strong>${escapeHtml(f.village)}</strong></div>
+    <div><span>Collection centre</span><strong>${escapeHtml(f.centre)}</strong></div>
+    <div><span>Crops</span><strong>${escapeHtml(f.crops)}</strong></div>
+  </div><h4>Delivery history</h4><div class="table-wrap">${deliveryTable(ds)}</div></div><div class="modal-footer"><button class="primary-btn" data-action="closeModal">Close</button></div></div></div>`;
   bindPageActions(currentPage);
 }
 function showSeedHistory(id){

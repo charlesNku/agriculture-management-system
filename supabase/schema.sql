@@ -18,12 +18,17 @@ create table if not exists public.farmers (
   phone text not null,
   district text not null,
   sector text not null,
+  cell text not null,
   village text not null,
   collection_centre_id uuid references public.collection_centres(id) on delete set null,
   crops text[] not null default '{}',
   status text not null default 'Active' check (status in ('Active', 'Inactive')),
   created_at timestamptz not null default now()
 );
+
+alter table public.farmers
+  add column if not exists cell text not null default '';
+alter table public.farmers alter column cell drop default;
 
 create table if not exists public.buyers (
   id uuid primary key default gen_random_uuid(),
