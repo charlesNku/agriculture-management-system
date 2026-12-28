@@ -592,10 +592,10 @@ function users(){
   `<div class="split-grid"><section class="panel"><div class="panel-header"><h3>Sign-in accounts</h3></div><div class="panel-body"><p>Sign-in accounts are managed by a system administrator. Contact your administrator if you need an account or role change.</p><p class="muted">Use one account per person. Do not share administrator passwords.</p></div></section>${centresPanel()}</div>`;
 }
 function adminUsers(){
-  return pageHeader("Administrator dashboard","Review registered accounts, update roles and manage access")+
+  return pageHeader("Administrator dashboard","Review registered farmers, update their details and manage account access")+
   `<section class="panel"><div class="panel-header"><div><h3>Registered accounts</h3><p>Changes apply to Supabase Authentication accounts.</p></div><button class="secondary-btn" data-action="refreshAdminAccounts">Refresh</button></div>
     <div class="panel-body"><p class="muted">Disabling blocks future sign-ins; an already-open session may remain active until its token expires. Cooperative records are still browser-local.</p><div id="adminAccountFeedback" class="muted" role="status" aria-live="polite">Loading registered accounts...</div>
-      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name, email, phone or location" aria-label="Search registered accounts"></div>
+      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name, email, phone or location" aria-label="Search registered accounts"><select id="adminAccountRole" aria-label="Filter registered accounts"><option value="">All accounts</option><option value="farmer">Registered farmers</option></select></div>
       <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Phone</th><th>Farmer location</th><th>Email verified</th><th>Access</th><th>Registered</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody id="adminAccountRows"></tbody></table></div>
     </div>
   </section>
@@ -628,6 +628,8 @@ async function loadAdminAccounts(){
     document.getElementById("adminAuditRows").innerHTML=data.auditLogs.length
       ? data.auditLogs.map(renderAdminAudit).join("")
       : `<tr><td colspan="5">No administrator actions recorded yet.</td></tr>`;
+    bindActionButtons(document,"users");
+    bindAdminRoleControls();
     feedback.textContent=`${adminAccounts.length} account${adminAccounts.length===1?"":"s"} loaded.`;
     filterAdminAccounts();
   }catch(error){
@@ -643,47 +645,46 @@ function renderAdminAccount(account){
   const unassigned=Object.prototype.hasOwnProperty.call(roles,account.role)
     ? ""
     : `<option value="" selected disabled>Unassigned</option>`;
-  const locationParts=[
-    ["District",account.district],["Sector",account.sector],
-    ["Cell",account.cell],["Village",account.village]
-  ].filter(([,value])=>typeof value==="string"&&value.trim());
-  const farmerPhone=account.role==="farmer"
-    ? typeof account.phone==="string"&&account.phone.trim()
-      ? escapeHtml(account.phone)
-      : "Not recorded"
-    : "—";
-  const farmerLocation=account.role==="farmer"
-    ? locationParts.length
-      ? locationParts.map(([label,value])=>`${label}: ${escapeHtml(value)}`).join(", ")
-      : "Not recorded"
-    : "—";
-  return `<tr data-admin-account="${escapeHtml(account.id)}">
+  const farmerProfile=account.role==="farmer";
+  const farmerFields=[
+    ["district","District",120],["sector","Sector",120],
+    ["cell","Cell",120],["village","Village",120]
+  ];
+  const farmerLocation=`<div id="admin-farmer-fields-${escapeHtml(account.id)}" class="admin-farmer-fields${farmerProfile?"":" hidden"}">
+    ${farmerFields.map(([key,label,maxLength])=>`<label class="sr-only" for="admin-${key}-${escapeHtml(account.id)}">${label}</label><input id="admin-${key}-${escapeHtml(account.id)}" type="text" maxlength="${maxLength}" value="${escapeHtml(account[key]||"")}" placeholder="${label}" aria-label="Farmer ${label.toLowerCase()}">`).join("")}
+  </div>`;
+  return `<tr data-admin-account="${escapeHtml(account.id)}" data-admin-role="${escapeHtml(account.role||"")}">
     <td><input id="admin-name-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.name)}" aria-label="Account name"></td>
     <td>${escapeHtml(account.email||"")}</td>
-    <td><select id="admin-role-${escapeHtml(account.id)}" aria-label="Account role">${unassigned}${roleOptions}</select></td>
-    <td>${farmerPhone}</td>
+    <td><select class="admin-role" id="admin-role-${escapeHtml(account.id)}" data-id="${escapeHtml(account.id)}" aria-label="Account role">${unassigned}${roleOptions}</select></td>
+    <td><input id="admin-phone-${escapeHtml(account.id)}" type="tel" maxlength="32" value="${escapeHtml(account.phone||"")}" aria-label="Farmer phone" ${farmerProfile?"":"disabled"}></td>
     <td>${farmerLocation}</td>
     <td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td>
     <td><span class="status ${account.disabled?"red":"green"}">${account.disabled?"Disabled":"Active"}</span></td>
     <td>${escapeHtml(formatAdminDate(account.createdAt))}</td>
     <td>${escapeHtml(formatAdminDate(account.lastSignInAt))}</td>
     <td><button class="table-action" data-action="saveAdminAccount" data-id="${escapeHtml(account.id)}">Save</button>
-      <button class="table-action" data-action="toggleAdminAccount" data-id="${escapeHtml(account.id)}">${account.disabled?"Restore":"Disable"}</button></td>
+      <button class="table-action" data-action="toggleAdminAccount" data-id="${escapeHtml(account.id)}">${account.disabled?"Restore":"Disable"}</button>
+      ${account.role==="farmer"?`<button class="table-action danger-action" data-action="deleteAdminFarmer" data-id="${escapeHtml(account.id)}">Delete</button>`:""}</td>
   </tr>`;
 }
 function renderAdminAudit(entry){
   const actionLabels={
     account_updated:"Account updated",
     account_disabled:"Account disabled",
-    account_restored:"Account restored"
+    account_restored:"Account restored",
+    account_deleted:"Farmer account deleted"
   };
   const details=entry.details||{};
   const roleLabel=roles[details.role]||"Unknown role";
   const accessLabel=details.disabled?"Disabled":"Active";
+  const detailsLabel=entry.action==="account_deleted"
+    ? roleLabel
+    : `${roleLabel} · ${accessLabel}`;
   return `<tr><td>${escapeHtml(actionLabels[entry.action]||"Account activity")}</td>
     <td>${escapeHtml(entry.actor_email||"Unknown administrator")}</td>
     <td>${escapeHtml(entry.target_email||"Account unavailable")}</td>
-    <td>${escapeHtml(roleLabel)} · ${escapeHtml(accessLabel)}</td>
+    <td>${escapeHtml(detailsLabel)}</td>
     <td>${escapeHtml(formatAdminDate(entry.created_at))}</td></tr>`;
 }
 function formatAdminDate(value){
@@ -695,8 +696,21 @@ function filterAdminAccounts(){
   const search=document.getElementById("adminAccountSearch");
   if(!search)return;
   const query=search.value.trim().toLowerCase();
+  const roleFilter=document.getElementById("adminAccountRole")?.value||"";
   document.querySelectorAll("#adminAccountRows tr[data-admin-account]").forEach(row=>{
-    row.style.display=row.textContent.toLowerCase().includes(query)?"":"none";
+    const rowValues=[row.textContent,...Array.from(row.querySelectorAll("input"),input=>input.value)];
+    const matchesSearch=rowValues.join(" ").toLowerCase().includes(query);
+    row.style.display=matchesSearch&&(!roleFilter||row.dataset.adminRole===roleFilter)?"":"none";
+  });
+}
+function bindAdminRoleControls(){
+  document.querySelectorAll(".admin-role").forEach(roleSelect=>{
+    roleSelect.onchange=()=>{
+      const farmerFields=document.getElementById("admin-farmer-fields-"+roleSelect.dataset.id);
+      if(farmerFields)farmerFields.classList.toggle("hidden",roleSelect.value!=="farmer");
+      const phone=document.getElementById("admin-phone-"+roleSelect.dataset.id);
+      if(phone)phone.disabled=roleSelect.value!=="farmer";
+    };
   });
 }
 async function saveAdminAccount(id,toggleAccess){
@@ -706,12 +720,22 @@ async function saveAdminAccount(id,toggleAccess){
   const role=document.getElementById("admin-role-"+id).value;
   const disabled=toggleAccess?!account.disabled:account.disabled;
   if(!fullName||!role)return toast("Enter a name and select a role.");
+  const farmerProfile=role==="farmer"?{
+    phone:document.getElementById("admin-phone-"+id).value.trim(),
+    district:document.getElementById("admin-district-"+id).value.trim(),
+    sector:document.getElementById("admin-sector-"+id).value.trim(),
+    cell:document.getElementById("admin-cell-"+id).value.trim(),
+    village:document.getElementById("admin-village-"+id).value.trim()
+  }:null;
+  if(farmerProfile&&Object.values(farmerProfile).some(value=>!value)){
+    return toast("Complete the farmer phone number and district, sector, cell, and village.");
+  }
   if(toggleAccess&&disabled&&!window.confirm(`Disable access for ${account.email}?`))return;
   const feedback=document.getElementById("adminAccountFeedback");
   feedback.textContent="Saving account changes...";
   try{
     const {error}=await supabaseClient.functions.invoke("admin-users",{body:{
-      action:"update",userId:id,fullName,role,disabled
+      action:"update",userId:id,fullName,role,disabled,farmerProfile
     }});
     if(error)throw error;
     toast(toggleAccess?(disabled?"Account disabled":"Account restored"):"Account updated");
@@ -719,6 +743,22 @@ async function saveAdminAccount(id,toggleAccess){
   }catch(error){
     feedback.textContent="Could not save account changes: "+error.message;
     toast("Account update failed");
+  }
+}
+async function deleteAdminFarmer(id){
+  const account=adminAccounts.find(item=>item.id===id);
+  if(!account||account.role!=="farmer")return toast("Farmer account no longer exists. Refresh the list.");
+  if(!window.confirm(`Permanently delete the farmer sign-in account for ${account.name} (${account.email})? This cannot be undone.`))return;
+  const feedback=document.getElementById("adminAccountFeedback");
+  feedback.textContent="Deleting farmer account...";
+  try{
+    const {error}=await supabaseClient.functions.invoke("admin-users",{body:{action:"delete",userId:id}});
+    if(error)throw error;
+    toast("Farmer sign-in account deleted");
+    await loadAdminAccounts();
+  }catch(error){
+    feedback.textContent="Could not delete farmer account: "+error.message;
+    toast("Farmer account deletion failed");
   }
 }
 function openModal(type,id){
@@ -867,6 +907,7 @@ function bindActionButtons(root,page){
     if(a==="refreshAdminAccounts")loadAdminAccounts();
     if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
     if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
+    if(a==="deleteAdminFarmer")deleteAdminFarmer(el.dataset.id);
     if(a==="approveOrder")approveOrder(el.dataset.id);
     if(a==="rejectOrder")rejectOrder(el.dataset.id);
     if(a==="receipt")showReceipt(el.dataset.id);
@@ -894,6 +935,9 @@ function bindPageActions(page){
   if(page==="users"&&session.role==="admin")loadAdminAccounts();
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
+  const adminRoleFilter=document.getElementById("adminAccountRole");
+  if(adminRoleFilter)adminRoleFilter.onchange=filterAdminAccounts;
+  bindAdminRoleControls();
 }
 function filterFarmers(){
   const q=document.getElementById("farmerSearch").value.toLowerCase();

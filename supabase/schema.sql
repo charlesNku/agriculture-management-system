@@ -198,11 +198,19 @@ create table if not exists public.admin_audit_logs (
   target_user_id uuid references auth.users(id) on delete set null,
   target_email text,
   action text not null check (action in (
-    'account_updated', 'account_disabled', 'account_restored'
+    'account_updated', 'account_disabled', 'account_restored', 'account_deleted'
   )),
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.admin_audit_logs
+  drop constraint if exists admin_audit_logs_action_check;
+alter table public.admin_audit_logs
+  add constraint admin_audit_logs_action_check
+  check (action in (
+    'account_updated', 'account_disabled', 'account_restored', 'account_deleted'
+  ));
 
 create index if not exists farmers_centre_id_idx
   on public.farmers(collection_centre_id);

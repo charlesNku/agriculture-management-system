@@ -124,17 +124,47 @@ Deno.serve(async request => {
       });
     }
 
-    if (payload.action !== "update") {
+    if (payload.action !== "update" && payload.action !== "delete") {
       return respond({ error: "Unsupported admin action." }, 400);
     }
 
     const userId = payload.userId;
-    const fullName = payload.fullName;
-    const role = payload.role;
-    const disabled = payload.disabled;
     if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
       return respond({ error: "Select a valid account." }, 400);
     }
+
+    const { data: targetResult, error: targetError } = await adminClient.auth.admin.getUserById(userId);
+    if (targetError) throw targetError;
+    const target = targetResult.user;
+    if (!target) return respond({ error: "Account not found." }, 404);
+
+    if (payload.action === "delete") {
+      if (target.id === actor.id) {
+        return respond({ error: "You cannot delete your own administrator account." }, 400);
+      }
+      if (accountSummary(target).role !== "farmer") {
+        return respond({ error: "Only registered farmer accounts can be deleted here." }, 400);
+      }
+
+      const { error: deleteError } = await adminClient.auth.admin.deleteUser(target.id);
+      if (deleteError) throw deleteError;
+
+      const { error: auditError } = await adminClient.from("admin_audit_logs").insert({
+        actor_user_id: actor.id,
+        actor_email: actor.email,
+        target_email: target.email,
+        action: "account_deleted",
+        details: { role: "farmer" }
+      });
+      if (auditError) {
+        return respond({ error: "Farmer account was deleted, but its audit record could not be saved." }, 500);
+      }
+      return respond({ deleted: true, userId: target.id });
+    }
+
+    const fullName = payload.fullName;
+    const role = payload.role;
+    const disabled = payload.disabled;
     if (typeof fullName !== "string" || !fullName.trim() || fullName.trim().length > 120) {
       return respond({ error: "Enter a name between 1 and 120 characters." }, 400);
     }
@@ -144,13 +174,32 @@ Deno.serve(async request => {
     if (typeof disabled !== "boolean") {
       return respond({ error: "Select whether the account is active or disabled." }, 400);
     }
-
-    const { data: targetResult, error: targetError } = await adminClient.auth.admin.getUserById(userId);
-    if (targetError) throw targetError;
-    const target = targetResult.user;
-    if (!target) return respond({ error: "Account not found." }, 404);
     if (target.id === actor.id && (role !== "admin" || disabled)) {
       return respond({ error: "You cannot disable or remove administrator access from your own account." }, 400);
+    }
+
+    let farmerProfile: Record<string, string> | null = null;
+    if (payload.farmerProfile !== null && payload.farmerProfile !== undefined) {
+      if (!payload.farmerProfile || typeof payload.farmerProfile !== "object" || Array.isArray(payload.farmerProfile)) {
+        return respond({ error: "Enter a valid farmer profile." }, 400);
+      }
+      const submittedProfile = payload.farmerProfile as Record<string, unknown>;
+      const fields = ["phone", "district", "sector", "cell", "village"];
+      const limits: Record<string, number> = { phone: 32, district: 120, sector: 120, cell: 120, village: 120 };
+      farmerProfile = {};
+      for (const field of fields) {
+        const value = submittedProfile[field];
+        if (typeof value !== "string" || !value.trim() || value.trim().length > limits[field]) {
+          return respond({ error: "Complete the farmer phone number and district, sector, cell, and village using the allowed lengths." }, 400);
+        }
+        farmerProfile[field] = value.trim();
+      }
+      if (role !== "farmer") {
+        return respond({ error: "Farmer details can only be updated for a farmer account." }, 400);
+      }
+    }
+    if (role === "farmer" && !farmerProfile && accountSummary(target).role !== "farmer") {
+      return respond({ error: "Complete the farmer profile before assigning the farmer role." }, 400);
     }
 
     const targetIsAdmin = target.app_metadata?.role === "admin";
@@ -171,8 +220,10 @@ Deno.serve(async request => {
     }
     nextAppMetadata.account_status = disabled ? "disabled" : "active";
 
+    const nextUserMetadata = { ...target.user_metadata, full_name: fullName.trim() };
+    if (farmerProfile) Object.assign(nextUserMetadata, farmerProfile);
     const { data: updatedResult, error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
-      user_metadata: { ...target.user_metadata, full_name: fullName.trim() },
+      user_metadata: nextUserMetadata,
       app_metadata: nextAppMetadata,
       ban_duration: disabled ? "876000h" : "none"
     });
@@ -187,7 +238,7 @@ Deno.serve(async request => {
       target_user_id: target.id,
       target_email: target.email,
       action,
-      details: { role, disabled }
+      details: { role, disabled, updatedFarmerProfile: Boolean(farmerProfile) }
     });
     if (auditError) {
       return respond({ error: "Account was updated, but its audit record could not be saved. Check the account before retrying." }, 500);
