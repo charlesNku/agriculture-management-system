@@ -160,6 +160,14 @@ function statusClass(status) {
 
 function init() {
   const loginError = document.getElementById("loginError");
+  const signupMode = new URLSearchParams(window.location.search).get("mode") === "signup" || window.location.hash === "#signup";
+  if (signupMode) {
+    document.getElementById("loginForm").classList.add("hidden");
+    document.getElementById("loginNote").classList.add("hidden");
+    document.getElementById("signupPrompt").classList.add("hidden");
+    document.getElementById("signupForm").classList.remove("hidden");
+    document.getElementById("loginPrompt").classList.remove("hidden");
+  }
   const configuredUrl = window.AGRICOLLECT_SUPABASE_URL;
   const configuredKey = window.AGRICOLLECT_SUPABASE_ANON_KEY;
   if (!window.supabase?.createClient) {

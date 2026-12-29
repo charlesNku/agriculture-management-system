@@ -12,7 +12,7 @@ The app supports produce collection, seed distributions to farmers, and follow-u
    py -m http.server 5500
    ```
 
-2. Open `http://localhost:5500/management.html`. Supabase sign-in requires HTTP/HTTPS; opening the file directly with `file://` is not supported.
+2. Open `http://localhost:5500/` for the public landing page, or `http://localhost:5500/management.html` for sign-in and the management workspace. Supabase sign-in requires HTTP/HTTPS; opening the file directly with `file://` is not supported.
 
 ## Supabase sign-in
 

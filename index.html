@@ -2,8 +2,170 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="refresh" content="0; url=management.html" />
-    <title>AgriCollect</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="AgriCollect helps cooperatives manage farmers, seed follow-up, collections, stock, payments and buyers in one place." />
+    <title>AgriCollect | Growing stronger together</title>
+    <link rel="stylesheet" href="styles.css" />
   </head>
-  <body></body>
+  <body class="landing-page">
+    <header class="landing-nav">
+      <a class="landing-brand" href="index.html" aria-label="AgriCollect home">
+        <span class="brand-mark small"><span>AG</span></span>
+        <span><strong>AgriCollect</strong><small>Cooperative agriculture, connected</small></span>
+      </a>
+      <button class="landing-menu" type="button" aria-label="Toggle navigation" aria-expanded="false">&#9776;</button>
+      <nav class="landing-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#roles">For your team</a>
+      </nav>
+      <a class="landing-login" href="management.html">Sign in</a>
+      <a class="landing-get-started" href="management.html?mode=signup">Create account <span aria-hidden="true">&rarr;</span></a>
+    </header>
+
+    <main>
+      <section class="landing-hero">
+        <div class="landing-hero-content">
+          <span class="landing-eyebrow"><i></i> BUILT FOR AGRICULTURAL COOPERATIVES</span>
+          <h1>From seed to market,<br><em>grow with clarity.</em></h1>
+          <p>AgriCollect brings farmers, field follow-up, harvest collections and buyer orders into one dependable cooperative workspace.</p>
+          <div class="landing-actions">
+            <a class="landing-primary" href="management.html?mode=signup">Create account <span aria-hidden="true">&rarr;</span></a>
+            <a class="landing-secondary" href="management.html">Sign in to AgriCollect</a>
+          </div>
+          <div class="landing-trust">
+            <span><b>1</b> connected platform</span>
+            <span><b>9</b> user roles</span>
+            <span><b>360&deg;</b> cooperative view</span>
+          </div>
+        </div>
+        <div class="landing-visual">
+          <div class="landing-photo">
+            <img src="assets/agri-field.jpg" alt="Healthy crop rows on a green agricultural field" />
+            <div class="photo-label"><span>FIELD-TO-MARKET</span><strong>One connected journey</strong></div>
+          </div>
+          <div class="floating-card harvest-card">
+            <div class="floating-icon">&#10003;</div>
+            <div><small>Today's collections</small><strong>945 kg</strong></div>
+            <b class="floating-up">+12%</b>
+          </div>
+          <div class="floating-card farmer-card">
+            <div class="farmer-avatars"><span>MJ</span><span>NE</span><span>UG</span></div>
+            <div><small>Active farmers</small><strong>5 registered</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landing-proof" aria-label="Platform highlights">
+        <div><strong>Farmers</strong><span>Complete member profiles</span></div>
+        <div><strong>Collections</strong><span>Traceable harvest records</span></div>
+        <div><strong>Seed follow-up</strong><span>Seasonal field support</span></div>
+        <div><strong>Payments</strong><span>Clear farmer settlements</span></div>
+      </section>
+
+      <section class="landing-section" id="features">
+        <div class="landing-section-heading">
+          <div>
+            <span class="landing-kicker">ONE COOPERATIVE WORKSPACE</span>
+            <h2>Everything you need to grow better</h2>
+          </div>
+          <p>Coordinate operations across the full agricultural cycle without losing visibility or speed.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card featured">
+            <div class="feature-icon">&#127806;</div>
+            <span class="feature-number">01</span>
+            <h3>Farmer management</h3>
+            <p>Organize member profiles, farm locations, crops and collection centre assignments in one register.</p>
+            <a href="management.html">Explore farmers <span>&rarr;</span></a>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">&#9878;</div>
+            <span class="feature-number">02</span>
+            <h3>Produce collections</h3>
+            <p>Record weight, quality, grading and payment details while keeping a clear receipt trail.</p>
+            <a href="management.html">Explore collections <span>&rarr;</span></a>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">&#127793;</div>
+            <span class="feature-number">03</span>
+            <h3>Seed follow-up</h3>
+            <p>Track seed distribution, planting progress, observations and the next scheduled field visit.</p>
+            <a href="management.html">Follow every season <span>&rarr;</span></a>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">&#9745;</div>
+            <span class="feature-number">04</span>
+            <h3>Orders &amp; dispatch</h3>
+            <p>Connect approved stock to buyers, manage orders and coordinate transport to market.</p>
+            <a href="management.html">Move produce <span>&rarr;</span></a>
+          </article>
+        </div>
+      </section>
+
+      <section class="landing-section landing-process" id="how-it-works">
+        <div class="landing-section-heading">
+          <div>
+            <span class="landing-kicker">A SIMPLE, CLEAR WORKFLOW</span>
+            <h2>Built around the way cooperatives work</h2>
+          </div>
+        </div>
+        <div class="process-grid">
+          <article><span>1</span><div><h3>Register</h3><p>Add farmers and assign collection centres.</p></div></article>
+          <article><span>2</span><div><h3>Support</h3><p>Distribute seed and follow field progress.</p></div></article>
+          <article><span>3</span><div><h3>Collect</h3><p>Record, inspect and settle each harvest.</p></div></article>
+          <article><span>4</span><div><h3>Deliver</h3><p>Reserve stock and fulfil buyer orders.</p></div></article>
+        </div>
+      </section>
+
+      <section class="landing-section landing-roles" id="roles">
+        <div class="role-copy">
+          <span class="landing-kicker">ONE SYSTEM, THE RIGHT VIEW</span>
+          <h2>Every team member sees what matters</h2>
+          <p>Purpose-built dashboards keep managers, field officers, inspectors, storekeepers, finance teams and farmers focused on their next action.</p>
+          <a class="landing-primary" href="management.html">Sign in to your workspace <span>&rarr;</span></a>
+        </div>
+        <div class="role-board">
+          <div class="role-board-head"><span>AgriCollect workspace</span><i></i></div>
+          <div class="role-board-body">
+            <aside>
+              <b>AG</b>
+              <span class="active">&#9638;</span><span>&#9787;</span><span>&#9878;</span><span>&#9633;</span><span>&#36;</span>
+            </aside>
+            <div class="role-dashboard">
+              <div class="role-dashboard-title"><div><small>OVERVIEW</small><strong>Cooperative dashboard</strong></div><b>JM</b></div>
+              <div class="role-metrics"><div><span>Farmers</span><strong>5</strong></div><div><span>Collections</span><strong>945 kg</strong></div><div><span>Payments</span><strong>RWF 260k</strong></div></div>
+              <div class="role-chart"><span style="height:42%"></span><span style="height:68%"></span><span style="height:55%"></span><span style="height:82%"></span><span style="height:72%"></span><span style="height:92%"></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landing-cta">
+        <div>
+          <span>READY TO CONNECT YOUR COOPERATIVE?</span>
+          <h2>Make every harvest easier to manage.</h2>
+        </div>
+        <a href="management.html">Enter AgriCollect <span>&rarr;</span></a>
+      </section>
+    </main>
+
+    <footer class="landing-footer">
+      <a class="landing-brand" href="index.html">
+        <span class="brand-mark small"><span>AG</span></span>
+        <span><strong>AgriCollect</strong><small>Growing stronger together</small></span>
+      </a>
+      <p>&copy; 2026 AgriCollect. Cooperative agriculture management.</p>
+      <a href="management.html">Sign in</a>
+    </footer>
+
+    <script>
+      const menuButton = document.querySelector(".landing-menu");
+      const landingLinks = document.querySelector(".landing-links");
+      menuButton.addEventListener("click", () => {
+        const open = landingLinks.classList.toggle("open");
+        menuButton.setAttribute("aria-expanded", String(open));
+      });
+    </script>
+  </body>
 </html>
