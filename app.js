@@ -466,11 +466,21 @@ function buyerDashboard() {
 }
  
 function farmers() {
+  const registeredAccounts=session.role==="admin"?registeredFarmerAccounts():"";
   return pageHeader("Farmer management","Register and manage cooperative farmers",
     `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
-  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`;
+  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`+
+  registeredAccounts;
+}
+function registeredFarmerAccounts(){
+  return `<section class="panel"><div class="panel-header"><div><h3>Online farmer registrations</h3><p>Farmers who registered through the sign-up link. Update their details or remove their sign-in account here.</p></div><button class="secondary-btn" data-action="refreshAdminAccounts">Refresh</button></div>
+    <div class="panel-body"><div id="adminAccountFeedback" class="muted" role="status" aria-live="polite">Loading registered farmer accounts...</div>
+      <div class="toolbar"><input id="adminAccountSearch" type="search" placeholder="Search name, email, phone or location" aria-label="Search registered farmer accounts"><select id="adminAccountRole" aria-label="Account type"><option value="farmer">Registered farmers</option></select></div>
+      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Phone</th><th>Farmer location</th><th>Email verified</th><th>Access</th><th>Registered</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody id="adminAccountRows"></tbody></table></div>
+    </div>
+  </section>`;
 }
 function deliveryTable(rows) {
   if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
@@ -622,20 +632,33 @@ async function loadAdminAccounts(){
       throw new Error("The admin service returned an unexpected response.");
     }
     adminAccounts=data.users;
-    document.getElementById("adminAccountRows").innerHTML=adminAccounts.length
-      ? adminAccounts.map(renderAdminAccount).join("")
-      : `<tr><td colspan="10">No registered accounts found.</td></tr>`;
-    document.getElementById("adminAuditRows").innerHTML=data.auditLogs.length
-      ? data.auditLogs.map(renderAdminAudit).join("")
-      : `<tr><td colspan="5">No administrator actions recorded yet.</td></tr>`;
+    const accountRows=document.getElementById("adminAccountRows");
+    const auditRows=document.getElementById("adminAuditRows");
+    const visibleAccounts=currentPage==="farmers"
+      ? adminAccounts.filter(account=>account.role==="farmer")
+      : adminAccounts;
+    if(accountRows){
+      accountRows.innerHTML=visibleAccounts.length
+        ? visibleAccounts.map(renderAdminAccount).join("")
+        : `<tr><td colspan="10">${currentPage==="farmers"?"No online farmer registrations found.":"No registered accounts found."}</td></tr>`;
+    }
+    if(auditRows){
+      auditRows.innerHTML=data.auditLogs.length
+        ? data.auditLogs.map(renderAdminAudit).join("")
+        : `<tr><td colspan="5">No administrator actions recorded yet.</td></tr>`;
+    }
     bindActionButtons(document,"users");
     bindAdminRoleControls();
-    feedback.textContent=`${adminAccounts.length} account${adminAccounts.length===1?"":"s"} loaded.`;
+    feedback.textContent=currentPage==="farmers"
+      ? `${visibleAccounts.length} online farmer account${visibleAccounts.length===1?"":"s"} loaded.`
+      : `${adminAccounts.length} account${adminAccounts.length===1?"":"s"} loaded.`;
     filterAdminAccounts();
   }catch(error){
     feedback.textContent="Could not load accounts: "+error.message;
-    document.getElementById("adminAccountRows").innerHTML=`<tr><td colspan="10">Account list unavailable.</td></tr>`;
-    document.getElementById("adminAuditRows").innerHTML=`<tr><td colspan="5">Activity unavailable.</td></tr>`;
+    const accountRows=document.getElementById("adminAccountRows");
+    const auditRows=document.getElementById("adminAuditRows");
+    if(accountRows)accountRows.innerHTML=`<tr><td colspan="10">Account list unavailable.</td></tr>`;
+    if(auditRows)auditRows.innerHTML=`<tr><td colspan="5">Activity unavailable.</td></tr>`;
   }
 }
 function renderAdminAccount(account){
@@ -932,7 +955,7 @@ function bindPageActions(page){
       });
     };
   }
-  if(page==="users"&&session.role==="admin")loadAdminAccounts();
+  if((page==="users"||page==="farmers")&&session.role==="admin")loadAdminAccounts();
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
   const adminRoleFilter=document.getElementById("adminAccountRole");

@@ -20,7 +20,7 @@ The login uses Supabase Auth. Before deploying:
 
 1. In Supabase, open **Project Settings → API Keys** and copy the **publishable** key (or legacy `anon` key). Never use a `service_role` or secret key in this frontend.
 2. Edit `supabase-config.js` and replace `PASTE_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE` with that public key. The project URL is already set.
-3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. Farmer registration requires a phone number, district, sector, cell, and village; these details are stored in the Supabase Auth user metadata and shown to administrators in **Registered accounts**. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
+3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. Farmer registration requires a phone number, district, sector, cell, and village; these details are stored in Supabase Auth user metadata and shown to administrators in **Farmer management → Online farmer registrations** and **Users & Centres → Registered accounts**. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
 4. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create or update the administrator audit table, including its farmer-account deletion action. It is safe to rerun the schema file.
 5. Deploy the protected administrator Edge Function. Install the Supabase CLI, log in, and link this project:
 
@@ -40,7 +40,7 @@ The login uses Supabase Auth. Before deploying:
    where email = 'admin@example.com';
    ```
 
-   The administrator must sign out and back in after the role change. The dashboard can list registered farmers, update their name, phone, and location, disable/restore access, and permanently delete farmer sign-in accounts; account changes are shown in the administrator activity list. It prevents disabling or demoting the last active administrator. Deletion removes the farmer's Supabase Authentication account (and any linked profile), but does not remove browser-local cooperative transactions.
+   The administrator must sign out and back in after the role change. Farmer registrations are available from **Farmer management → Online farmer registrations**. Administrators can update their name, phone, and location, disable/restore access, and permanently delete farmer sign-in accounts; account changes are shown in the administrator activity list. It prevents disabling or demoting the last active administrator. Deletion removes the farmer's Supabase Authentication account (and any linked profile), but does not remove browser-local cooperative transactions.
 7. In **Authentication → URL Configuration**, set the Site URL to your deployed website and add its URL to the redirect allow list. Add `http://localhost:5500` for local testing.
 8. Deploy the changed frontend files to Vercel. Share the deployed website URL with users; they do not need access to your Vercel account to visit it.
 
