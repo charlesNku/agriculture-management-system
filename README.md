@@ -20,7 +20,7 @@ The login uses Supabase Auth. Before deploying:
 
 1. In Supabase, open **Project Settings → API Keys** and copy the **publishable** key (or legacy `anon` key). Never use a `service_role` or secret key in this frontend.
 2. Edit `supabase-config.js` and replace `PASTE_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE` with that public key. The project URL is already set.
-3. Staff accounts must be created by an administrator under **Authentication → Users**. Farmers and buyers can register from the sign-in page. Farmer registration requires a phone number, district, sector, cell, and village; these details are stored in Supabase Auth user metadata and shown to administrators in **Farmer management → Online farmer registrations** and **Users & Centres → Registered accounts**. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Self-registration only accepts the `farmer` and `buyer` roles; staff roles must be assigned by an administrator in trusted `app_metadata`.
+3. Staff access is assigned by an administrator. Staff accounts can be created under **Authentication → Users**; applicants can also request officer access from the sign-in page, but the account stays unassigned and cannot access staff tools until an administrator assigns the officer role. Farmers and buyers can register from the sign-in page. Farmer registration requires a phone number and a district, sector, cell, and village selected in sequence; these details are stored in Supabase Auth user metadata and shown to administrators in **Farmer management → Online farmer registrations** and **Users & Centres → Registered accounts**. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Staff roles must be assigned by an administrator in trusted `app_metadata`.
 4. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create or update the administrator audit table, including its farmer-account deletion action. It is safe to rerun the schema file.
 5. Deploy the protected administrator Edge Function. Install the Supabase CLI, log in, and link this project:
 
@@ -53,6 +53,8 @@ The initial database schema is in `supabase/schema.sql`. In the Supabase dashboa
 ## Data
 
 Farmer records include name, phone, district, sector, cell, village, collection centre, and crops. New farmer entries require the complete location hierarchy; older records without a cell show "Not recorded."
+
+The cascading Rwanda district, sector, cell, and village choices are bundled in `assets/rwanda-administrative-areas.js`. The names and boundaries come from geoBoundaries' Rwanda open administrative boundary data, sourced from Open Data Rwanda and represented for 2012. The source data is available under CC BY 4.0: https://www.geoboundaries.org/.
 
 Sample cooperative data is persisted in browser `localStorage`. To reset it, run this in the browser console:
 

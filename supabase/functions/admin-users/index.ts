@@ -48,6 +48,7 @@ function accountSummary(user: User) {
     email: user.email,
     name: user.user_metadata?.full_name || user.user_metadata?.name || "",
     role,
+    requestedRole: !user.app_metadata?.role && requestedRole === "officer" ? "officer" : null,
     ...farmerLocation,
     disabled: isDisabled(user),
     emailVerified: Boolean(user.email_confirmed_at),

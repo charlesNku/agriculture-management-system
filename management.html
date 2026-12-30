@@ -48,8 +48,8 @@
           <div id="loginError" class="form-error"></div>
           <button class="primary-btn login-btn" type="submit">Sign in</button>
         </form>
-        <p id="loginNote" class="muted login-note">Farmers and buyers can register here. Confirm your email first if prompted. Staff accounts are provided by a cooperative administrator.</p>
-        <p id="signupPrompt" class="muted login-note">Need an account? <button type="button" class="text-btn" id="showSignup">Register as a farmer or buyer</button></p>
+        <p id="loginNote" class="muted login-note">Farmers and buyers can register here. Officer registration requests need administrator approval. Other staff accounts are provided by a cooperative administrator.</p>
+        <p id="signupPrompt" class="muted login-note">Need an account? <button type="button" class="text-btn" id="showSignup">Register as a farmer, buyer, or officer</button></p>
         <form id="signupForm" class="hidden">
           <label for="signupName">Full name</label>
           <input id="signupName" type="text" autocomplete="name" maxlength="120" required />
@@ -59,6 +59,7 @@
           <select id="signupRole" required>
             <option value="farmer">Farmer</option>
             <option value="buyer">Buyer</option>
+            <option value="officer">Officer (requires approval)</option>
           </select>
           <fieldset id="signupFarmerLocation" class="signup-location-grid hidden">
             <legend>Farmer contact and farm location</legend>
@@ -80,11 +81,15 @@
             </div>
             <div class="signup-location-field">
               <label for="signupCell">Cell</label>
-              <input id="signupCell" type="text" maxlength="120" />
+              <select id="signupCell" disabled>
+                <option value="">Select sector first</option>
+              </select>
             </div>
             <div class="signup-location-field">
               <label for="signupVillage">Village</label>
-              <input id="signupVillage" type="text" maxlength="120" />
+              <select id="signupVillage" disabled>
+                <option value="">Select cell first</option>
+              </select>
             </div>
           </fieldset>
           <label for="signupPassword">Password (at least 8 characters)</label>
@@ -126,6 +131,7 @@
     <div id="toastRoot" class="toast-root"></div>
     <div id="modalRoot"></div>
     <script src="supabase-config.js"></script>
+    <script src="assets/rwanda-administrative-areas.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js?v=2"></script>
   </body>
