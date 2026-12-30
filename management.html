@@ -68,11 +68,15 @@
             </div>
             <div class="signup-location-field">
               <label for="signupDistrict">District</label>
-              <input id="signupDistrict" type="text" maxlength="120" autocomplete="address-level2" />
+              <select id="signupDistrict" autocomplete="address-level2">
+                <option value="">Select district</option>
+              </select>
             </div>
             <div class="signup-location-field">
               <label for="signupSector">Sector</label>
-              <input id="signupSector" type="text" maxlength="120" />
+              <select id="signupSector" disabled>
+                <option value="">Select district first</option>
+              </select>
             </div>
             <div class="signup-location-field">
               <label for="signupCell">Cell</label>

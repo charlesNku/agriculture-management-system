@@ -12,6 +12,39 @@ const roles = {
   buyer: "Buyer"
 };
 
+const rwandaDistrictSectors = {
+  "Bugesera":["Gashora","Juru","Kamabuye","Mareba","Mayange","Musenyi","Mwogo","Ngeruka","Ntarama","Nyamata","Nyarugenge","Rilima","Ruhuha","Rweru","Shyara"],
+  "Burera":["Bungwe","Butaro","Cyanika","Cyeru","Gahunga","Gatebe","Gitovu","Kagogo","Kinoni","Kinyababa","Kivuye","Nemba","Rugarama","Rugengabari","Ruhunde","Rusarabuye","Rwerere"],
+  "Gakenke":["Busengo","Coko","Cyabingo","Gakenke","Gashenyi","Janja","Kamubuga","Karambo","Kivuruga","Mataba","Minazi","Mugunga","Muhondo","Muyongwe","Muzo","Nemba","Ruli","Rusasa","Rushashi"],
+  "Gasabo":["Bumbogo","Gatsata","Gikomero","Gisozi","Jabana","Jali","Kacyiru","Kimihurura","Kimironko","Kinyinya","Ndera","Nduba","Remera","Rusororo","Rutunga"],
+  "Gatsibo":["Gasange","Gatsibo","Gitoki","Kabarore","Kageyo","Kiramuruzi","Kiziguro","Muhura","Murambi","Ngarama","Nyagihanga","Remera","Rugarama","Rwimbogo"],
+  "Gicumbi":["Bukure","Bwisige","Byumba","Cyumba","Giti","Kageyo","Kaniga","Manyagiro","Miyove","Mukarange","Muko","Mutete","Nyamiyaga","Nyankenke","Rubaya","Rukomo","Rushaki","Rutare","Ruvune","Rwamiko","Shangasha"],
+  "Gisagara":["Gikonko","Gishubi","Kansi","Kibirizi","Kigembe","Mamba","Muganza","Mugombwa","Mukindo","Musha","Ndora","Nyanza","Save"],
+  "Huye":["Gishamvu","Huye","Karama","Kigoma","Kinazi","Maraba","Mbazi","Mukura","Ngoma","Rudashya","Ruhashya","Rusatira","Rwaniro","Simbi","Tumba"],
+  "Kamonyi":["Gacurabwenge","Karama","Kayenzi","Kayumbu","Mugina","Musambira","Ngamba","Nyamiyaga","Nyarubaka","Rugarika","Rukoma","Runda"],
+  "Karongi":["Bwishyura","Gashari","Gishyita","Gitesi","LacKivu","Mubuga","Murambi","Murundi","Mutuntu","Rubengera","Rugabano","Ruganda","Rwankuba","Twumba"],
+  "Kayonza":["Gahini","Kabare","Kabarondo","Mukarange","Murama","Murundi","Mwiri","Ndego","Nyamirama","Rukara","Ruramira","Rwinkwavu"],
+  "Kicukiro":["Gahanga","Gatenga","Gikondo","Kagarama","Kanombe","Kicukiro","Kigarama","Masaka","Niboye","Nyarugunga"],
+  "Kirehe":["Gahara","Gatore","Kigarama","Kigina","Kirehe","Mahama","Mpanga","Musaza","Mushikiri","Nasho","Nyamugari","Nyarubuye"],
+  "Muhanga":["Cyeza","Kabacuzi","Kibangu","Kiyumba","Muhanga","Mushishiro","Nyabinoni","Nyamabuye","Nyarusange","Rongi","Rugendabari","Shyogwe"],
+  "Musanze":["Busogo","Cyuve","Gacaca","Gashaki","Gataraga","Kimonyi","Kinigi","Muhoza","Muko","Musanze","Nkotsi","Nyange","Remera","Rwaza","Shingiro"],
+  "Ngoma":["Gashanda","Jarama","Karembo","Kazo","Kibungo","Mugesera","Murama","Mutenderi","Remera","Rukira","Rukumberi","Rurenge","Sake","Zaza"],
+  "Ngororero":["Bwira","Gatumba","Hindiro","Kabaya","Kageyo","Kavumu","Matyazo","Muhanda","Muhororo","Ndaro","Ngororero","Nyange","Sovu"],
+  "Nyabihu":["Bigogwe","Jenda","Jomba","Kabatwa","Karago","Kintobo","Mukamira","Muringa","Rambura","Rugera","Rurembo","Shyira"],
+  "Nyagatare":["Gatunda","Karama","Karangazi","Katabagemu","Kiyombe","Matimba","Mimuri","Mukama","Musheri","Nyagatare","Rukomo","Rwempasha","Rwimiyaga","Tabagwe"],
+  "Nyamagabe":["Buruhukiro","Cyanika","Gasaka","Gatare","Kaduha","Kamegeri","Kibirizi","Kibumbwe","Kitabi","Mbazi","Mugano","Musange","Musebeya","Mushubi","Nkomane","Tare","Uwinkingi"],
+  "Nyamasheke":["Bushekeri","Bushenge","Cyato","Gihombo","Kagano","Kanjongo","Karambi","Karengera","Kirimbi","LacKivu","Macuba","Mahembe","Nyabitekeri","Rangiro","Ruharambuga","Shangi"],
+  "Nyanza":["Busasamana","Busoro","Cyabakamyi","Kibilizi","Kigoma","Mukingo","Muyira","Ntyazo","Nyagisozi","Rwabicuma"],
+  "Nyarugenge":["Gitega","Kanyinya","Kigali","Kimisagara","Mageregere","Muhima","Nyakabanda","Nyamirambo","Nyarugenge","Rwezamenyo"],
+  "Nyaruguru":["Busanze","Cyahinda","Kibeho","Kivu","Mata","Muganza","Munini","Ngera","Ngoma","Nyabimata","Nyagisozi","Ruheru","Ruramba","Rusenge"],
+  "Rubavu":["Bugeshi","Busasamana","Cyanzarwe","Gisenyi","Kanama","Kanzenze","LacKivu","Mudende","Nyakiriba","Nyamyumba","Nyundo","Rubavu","Rugerero"],
+  "Ruhango":["Bweramana","Byimana","Kabagali","Kinazi","Kinihira","Mbuye","Mwendo","Ntongwe","Ruhango"],
+  "Rulindo":["Base","Burega","Bushoki","Buyoga","Cyinzuzi","Cyungo","Kinihira","Kisaro","Masoro","Mbogo","Murambi","Ngoma","Ntarabana","Rukozo","Rusiga","Shyorongi","Tumba"],
+  "Rusizi":["Bugarama","Butare","Bweyeye","Gashonga","Giheke","Gihundwe","Gikundamvura","Gitambi","Kamembe","LacKivu","Muganza","Mururu","Nkanka","Nkombo","Nkungu","Nyakabuye","Nyakarenzo","Nzahaha","Rwimbogo"],
+  "Rutsiro":["Boneza","Gihango","Kigeyo","Kivumu","LacKivu","Manihira","Mukura","Murunda","Musasa","Mushonyi","Mushubati","Nyabirasi","Ruhango","Rusebeya"],
+  "Rwamagana":["Fumbwe","Gahengeri","Gishali","Karenge","Kigabiro","Muhazi","Munyaga","Munyiginya","Musha","Muyumbu","Mwulire","Nyakaliro","Nzige","Rubona"]
+};
+
 const seed = {
   users: [
     {id:"u1",name:"Jean Manager",email:"manager@agricollect.rw",role:"manager",active:true},
@@ -141,6 +174,29 @@ const navLabels = {
 
 function money(n) { return "RWF " + Number(n || 0).toLocaleString("en-US"); }
 function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"})[c]); }
+function populateDistrictSelect(select, placeholder="Select district", selectedDistrict="") {
+  if (!select) return;
+  select.innerHTML=`<option value="">${escapeHtml(placeholder)}</option>`+
+    Object.keys(rwandaDistrictSectors).sort().map(district=>
+      `<option value="${escapeHtml(district)}" ${district===selectedDistrict?"selected":""}>${escapeHtml(district)}</option>`
+    ).join("");
+}
+function populateSectorSelect(select, district, placeholder="Select sector", selectedSector="") {
+  if (!select) return;
+  const sectors=rwandaDistrictSectors[district]||[];
+  select.disabled=!district;
+  select.innerHTML=`<option value="">${escapeHtml(district?placeholder:"Select district first")}</option>`+
+    sectors.map(sector=>
+      `<option value="${escapeHtml(sector)}" ${sector===selectedSector?"selected":""}>${escapeHtml(sector)}</option>`
+    ).join("");
+  if (!sectors.includes(selectedSector)) select.value="";
+}
+function bindLocationCascade(districtSelect, sectorSelect) {
+  if (!districtSelect || !sectorSelect) return;
+  populateDistrictSelect(districtSelect, "Select district", districtSelect.value);
+  populateSectorSelect(sectorSelect, districtSelect.value);
+  districtSelect.onchange=()=>populateSectorSelect(sectorSelect,districtSelect.value);
+}
 function toast(message) {
   const el=document.createElement("div"); el.className="toast"; el.textContent=message;
   document.getElementById("toastRoot").appendChild(el);
@@ -184,6 +240,10 @@ function init() {
   const signupRole=document.getElementById("signupRole");
   const signupFarmerLocation=document.getElementById("signupFarmerLocation");
   const farmerLocationInputs=Array.from(signupFarmerLocation.querySelectorAll("input"));
+  const signupDistrict=document.getElementById("signupDistrict");
+  const signupSector=document.getElementById("signupSector");
+  bindLocationCascade(signupDistrict,signupSector);
+  farmerLocationInputs.push(signupDistrict,signupSector);
   const updateSignupLocation=()=>{
     const isFarmer=signupRole.value==="farmer";
     signupFarmerLocation.classList.toggle("hidden",!isFarmer);
@@ -191,6 +251,7 @@ function init() {
       input.required=isFarmer;
       if(!isFarmer)input.value="";
     });
+    if(!isFarmer) populateSectorSelect(signupSector,"");
   };
   signupRole.onchange=updateSignupLocation;
   updateSignupLocation();
@@ -677,12 +738,17 @@ function renderAdminAccount(account){
     ? ""
     : `<option value="" selected disabled>Unassigned</option>`;
   const farmerProfile=account.role==="farmer";
-  const farmerFields=[
-    ["district","District",120],["sector","Sector",120],
-    ["cell","Cell",120],["village","Village",120]
-  ];
+  const districtOptions=Object.keys(rwandaDistrictSectors).sort().map(district=>
+    `<option value="${escapeHtml(district)}" ${district===account.district?"selected":""}>${escapeHtml(district)}</option>`
+  ).join("");
+  const sectorOptions=(rwandaDistrictSectors[account.district]||[]).map(sector=>
+    `<option value="${escapeHtml(sector)}" ${sector===account.sector?"selected":""}>${escapeHtml(sector)}</option>`
+  ).join("");
   const farmerLocation=`<div id="admin-farmer-fields-${escapeHtml(account.id)}" class="admin-farmer-fields${farmerProfile?"":" hidden"}">
-    ${farmerFields.map(([key,label,maxLength])=>`<label class="sr-only" for="admin-${key}-${escapeHtml(account.id)}">${label}</label><input id="admin-${key}-${escapeHtml(account.id)}" type="text" maxlength="${maxLength}" value="${escapeHtml(account[key]||"")}" placeholder="${label}" aria-label="Farmer ${label.toLowerCase()}">`).join("")}
+    <label class="sr-only" for="admin-district-${escapeHtml(account.id)}">District</label><select id="admin-district-${escapeHtml(account.id)}" aria-label="Farmer district"><option value="">Select district</option>${districtOptions}</select>
+    <label class="sr-only" for="admin-sector-${escapeHtml(account.id)}">Sector</label><select id="admin-sector-${escapeHtml(account.id)}" aria-label="Farmer sector" ${account.district?"":"disabled"}><option value="">Select sector</option>${sectorOptions}</select>
+    <label class="sr-only" for="admin-cell-${escapeHtml(account.id)}">Cell</label><input id="admin-cell-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.cell||"")}" placeholder="Cell" aria-label="Farmer cell">
+    <label class="sr-only" for="admin-village-${escapeHtml(account.id)}">Village</label><input id="admin-village-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.village||"")}" placeholder="Village" aria-label="Farmer village">
   </div>`;
   return `<tr data-admin-account="${escapeHtml(account.id)}" data-admin-role="${escapeHtml(account.role||"")}">
     <td><input id="admin-name-${escapeHtml(account.id)}" type="text" maxlength="120" value="${escapeHtml(account.name)}" aria-label="Account name"></td>
@@ -743,6 +809,11 @@ function bindAdminRoleControls(){
       if(phone)phone.disabled=roleSelect.value!=="farmer";
     };
   });
+  document.querySelectorAll("select[id^='admin-district-']").forEach(districtSelect=>{
+    const id=districtSelect.id.replace("admin-district-","");
+    const sectorSelect=document.getElementById("admin-sector-"+id);
+    if(sectorSelect)districtSelect.onchange=()=>populateSectorSelect(sectorSelect,districtSelect.value);
+  });
 }
 async function saveAdminAccount(id,toggleAccess){
   const account=adminAccounts.find(item=>item.id===id);
@@ -796,7 +867,7 @@ function openModal(type,id){
   let title="",body="",footer="";
   if(type==="farmer"){
     title="Register farmer";
-    body=`<div class="form-grid"><div class="field"><label for="mName">Farmer name *</label><input id="mName" maxlength="120" required></div><div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" autocomplete="tel" required></div><div class="field"><label for="mDistrict">District *</label><input id="mDistrict" required></div><div class="field"><label for="mSector">Sector *</label><input id="mSector" required></div><div class="field"><label for="mCell">Cell *</label><input id="mCell" required></div><div class="field"><label for="mVillage">Village *</label><input id="mVillage" required></div><div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre" required>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label for="mCrops">Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
+    body=`<div class="form-grid"><div class="field"><label for="mName">Farmer name *</label><input id="mName" maxlength="120" required></div><div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" autocomplete="tel" required></div><div class="field"><label for="mDistrict">District *</label><select id="mDistrict" required></select></div><div class="field"><label for="mSector">Sector *</label><select id="mSector" required disabled></select></div><div class="field"><label for="mCell">Cell *</label><input id="mCell" required></div><div class="field"><label for="mVillage">Village *</label><input id="mVillage" required></div><div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre" required>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label for="mCrops">Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
   }else if(type==="delivery"){
     title="Record produce delivery";
     body=`<div class="form-grid"><div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
@@ -844,6 +915,7 @@ function openModal(type,id){
   }
   footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">Save</button>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
+  if(type==="farmer")bindLocationCascade(document.getElementById("mDistrict"),document.getElementById("mSector"));
   if(type==="delivery"){const calc=()=>{const g=Number(document.getElementById("mGross").value||0),c=Number(document.getElementById("mContainer").value||0);document.getElementById("mNet").value=Math.max(0,g-c)};document.getElementById("mGross").oninput=calc;document.getElementById("mContainer").oninput=calc;calc();}
   if(type==="inspection"){const d=db.deliveries.find(x=>x.id===document.getElementById("mDelivery").value);document.getElementById("mNetRef").value=d?.net||0;document.getElementById("mDelivery").onchange=e=>{const x=db.deliveries.find(y=>y.id===e.target.value);document.getElementById("mNetRef").value=x?.net||0;document.getElementById("mAccepted").value=x?.accepted||0;document.getElementById("mRejected").value=x?.rejected||0};}
   bindActionButtons(document.getElementById("modalRoot"),currentPage);
