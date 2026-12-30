@@ -15,7 +15,7 @@ button { cursor:pointer; }
 .login-screen:before { content:""; position:absolute; inset:0; background:radial-gradient(circle at 74% 16%,rgba(243,201,107,.2),transparent 18%),radial-gradient(circle at 13% 88%,rgba(129,190,126,.13),transparent 32%); pointer-events:none; }
 .login-brand { min-height:100vh; position:relative; isolation:isolate; display:flex; flex-direction:column; padding:36px clamp(30px,5vw,72px) 28px; color:#f7fbf7; overflow:hidden; background:linear-gradient(145deg,#174d35,#1e6042); }
 .login-brand-header { display:flex; align-items:center; gap:14px; position:relative; z-index:1; }
-.login-brand .brand-mark { color:#174d35; background:#f3c96b; border:4px solid rgba(255,255,255,.35); box-shadow:0 6px 20px rgba(8,38,26,.22); }
+.login-brand .brand-mark { filter:drop-shadow(0 6px 10px rgba(8,38,26,.22)); }
 .login-brand h1 { margin:0; color:#fff; font-size:24px; letter-spacing:-.3px; }
 .login-brand-header p { margin:4px 0 0; color:rgba(255,255,255,.72); font-size:13px; }
 .login-intro { max-width:620px; position:relative; z-index:1; margin:auto 0 18px; padding-top:38px; }
@@ -37,10 +37,8 @@ button { cursor:pointer; }
 .login-landscape figcaption strong { font-size:13px; }
 .login-landscape figcaption span { color:rgba(255,255,255,.82); font-size:11px; }
 .login-footer-copy { position:relative; z-index:1; margin:0; color:rgba(255,255,255,.68); font-size:11px; letter-spacing:.2px; }
-.brand-mark { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; color:white; background:var(--green-700); border:5px solid #d7e8dd; box-shadow:0 3px 12px rgba(30,96,66,.18); }
-.brand-mark span { font-weight:800; font-size:14px; }
-.brand-mark.small { width:38px; height:38px; border-width:3px; flex:none; }
-.brand-mark.small span { font-size:11px; }
+.brand-mark { width:48px; height:48px; display:block; object-fit:contain; flex:none; }
+.brand-mark.small { width:38px; height:38px; }
 .login-card { width:100%; min-height:100vh; background:#fff; padding:clamp(36px,7vh,76px) clamp(34px,4.7vw,60px); display:flex; flex-direction:column; justify-content:center; z-index:2; border-radius:24px 0 0 24px; box-shadow:-16px 0 44px rgba(11,47,31,.18); }
 .login-card-eyebrow { margin-bottom:14px; color:var(--green-700); font-size:10px; font-weight:800; letter-spacing:1.3px; }
 .login-icon { width:58px; height:58px; border-radius:50%; background:var(--green-100); display:grid; place-items:center; margin-bottom:18px; }
@@ -203,7 +201,7 @@ th,td { padding:0 12px; white-space:nowrap; }
   .login-screen { min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:0; padding:18px; background:linear-gradient(145deg,#edf5ef,#f7f8f2); }
   .login-screen:before { background:radial-gradient(circle at 100% 0,rgba(49,134,90,.13),transparent 34%),radial-gradient(circle at 0 100%,rgba(216,137,50,.1),transparent 30%); }
   .login-brand { min-height:310px; padding:22px; overflow:hidden; color:#f7fbf7; border-radius:17px 17px 0 0; background:linear-gradient(100deg,rgba(18,65,43,.94),rgba(22,76,51,.73)),url("assets/agri-field.jpg") center/cover no-repeat; }
-  .login-brand .brand-mark { width:42px; height:42px; border:3px solid rgba(255,255,255,.55); background:#f3c96b; color:var(--green-900); }
+  .login-brand .brand-mark { width:42px; height:42px; }
   .login-brand h1 { color:#fff; font-size:21px; }
   .login-brand-header p { color:rgba(255,255,255,.8); font-size:11px; }
   .login-intro { margin:24px 0 0; padding:0; }
