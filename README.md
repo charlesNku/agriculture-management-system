@@ -2,7 +2,7 @@
 
 A browser-based agriculture collection and seed follow-up management MVP built with HTML, CSS and JavaScript.
 
-The app supports produce collection, seed distributions to farmers, and follow-up visits to record planting stage, germination, observations, and the next visit date. Staff manage the seed follow-up page; a farmer can view records linked to their farmer profile.
+The app supports produce collection, seed distributions to farmers, and follow-up visits to record planting stage, germination, observations, and the next visit date. Farmers can request produce storage at RWF 10 per kilogram, receive administrator approval, mark approved products as sent, and track confirmation in their dashboard. Administrators receive in-app notifications for new requests and products awaiting confirmation.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ The login uses Supabase Auth. Before deploying:
 1. In Supabase, open **Project Settings → API Keys** and copy the **publishable** key (or legacy `anon` key). Never use a `service_role` or secret key in this frontend.
 2. Edit `supabase-config.js` and replace `PASTE_SUPABASE_PUBLISHABLE_OR_ANON_KEY_HERE` with that public key. The project URL is already set.
 3. Staff access is assigned by an administrator. Staff accounts can be created under **Authentication → Users**; applicants can also request officer access from the sign-in page, but the account stays unassigned and cannot access staff tools until an administrator assigns the officer role. Farmers and buyers can register from the sign-in page. Farmer registration requires a phone number and a district, sector, cell, and village selected in sequence; these details are stored in Supabase Auth user metadata and shown to administrators in **Farmer management → Online farmer registrations** and **Users & Centres → Registered accounts**. Registration creates a Supabase Auth user and returns to sign-in; if email confirmation is enabled in Supabase, they must confirm their email before signing in. Staff roles must be assigned by an administrator in trusted `app_metadata`.
-4. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create or update the administrator audit table, including its farmer-account deletion action. It is safe to rerun the schema file.
+4. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create or update the administrator audit table and the farmer storage-request workflow. It is safe to rerun the schema file. The workflow stores each request in Supabase, calculates the fee at RWF 10/kg, enforces farmer/admin status transitions with RLS and database triggers, and creates in-app notifications for administrators and farmers.
 5. Deploy the protected administrator Edge Function. Install the Supabase CLI, log in, and link this project:
 
    ```powershell
@@ -44,11 +44,11 @@ The login uses Supabase Auth. Before deploying:
 7. In **Authentication → URL Configuration**, set the Site URL to your deployed website and add its URL to the redirect allow list. Add `http://localhost:5500` for local testing.
 8. Deploy the changed frontend files to Vercel. Share the deployed website URL with users; they do not need access to your Vercel account to visit it.
 
-System administrators see all operational menus, including Farmer management, and can manage accounts. The role controls displayed menus only. This static MVP stores cooperative transactions and seed follow-up records in each browser's `localStorage`; data is not shared between users or devices, and the admin dashboard cannot yet control those transaction records. Disabling an account blocks future sign-ins, but an already-open session may remain active until its access token expires. The administrator activity list currently records account changes only. Self-registration does not create/link a farmer or buyer database record. Do not use it for real cooperative records or sensitive information until transaction data is moved to Supabase tables with row-level security (RLS) and all role permissions are enforced by database policies or a trusted backend.
+System administrators see all operational menus, including Farmer management, and can manage accounts. The role controls displayed menus only. Farmer storage requests and their approval, sent, and confirmed statuses are shared through Supabase with row-level security. Other cooperative transactions and seed follow-up records remain in each browser's `localStorage`; those records are not shared between users or devices. Disabling an account blocks future sign-ins, but an already-open session may remain active until its access token expires. The administrator activity list currently records account changes only. Self-registration does not create/link a farmer or buyer database record. Do not use the browser-local records for real cooperative records or sensitive information until all transaction data is moved to Supabase and all role permissions are enforced by database policies or a trusted backend.
 
 ## Supabase database schema
 
-The initial database schema is in `supabase/schema.sql`. In the Supabase dashboard for the project configured in `supabase-config.js`, open **SQL Editor**, paste the file contents, and run it. It creates the tables and indexes for cooperative records and enables RLS on every table. It intentionally adds no client-access policies, so the frontend cannot read or change these records until role-specific policies and database integration have been implemented.
+The database schema is in `supabase/schema.sql`. In the Supabase dashboard for the project configured in `supabase-config.js`, open **SQL Editor**, paste the file contents, and run it. It creates the tables and indexes for cooperative records and enables RLS on every table. Farmer storage requests, fee calculation, workflow transitions, and notifications have role-specific policies and database triggers; other operational tables intentionally have no client-access policies until their role-specific policies and database integration are implemented.
 
 ## Data
 

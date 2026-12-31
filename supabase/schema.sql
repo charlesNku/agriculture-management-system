@@ -1,6 +1,6 @@
 -- AgriCollect database schema
--- Run in the Supabase SQL Editor. All tables start with RLS enabled and no
--- client access policies; add role-specific policies before connecting the app.
+-- Run in the Supabase SQL Editor. RLS is enabled on all tables; client policies
+-- are provided for farmer storage requests, storage fees, and notifications.
 
 create table if not exists public.collection_centres (
   id uuid primary key default gen_random_uuid(),
@@ -97,6 +97,90 @@ create table if not exists public.deliveries (
     (inspected_at is not null and accepted_weight_kg + rejected_weight_kg = net_weight_kg)
   )
 );
+
+create table if not exists public.storage_fee_settings (
+  id smallint primary key default 1 check (id = 1),
+  fee_per_kg numeric(12, 2) check (fee_per_kg is null or fee_per_kg >= 0),
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.farmer_delivery_requests (
+  id uuid primary key default gen_random_uuid(),
+  farmer_user_id uuid not null references auth.users(id) on delete cascade,
+  farmer_name text not null,
+  farmer_email text not null,
+  crop text not null,
+  variety text not null,
+  collection_centre text not null,
+  gross_weight_kg numeric(12, 2) not null check (gross_weight_kg > 0),
+  container_weight_kg numeric(12, 2) not null default 0
+    check (container_weight_kg >= 0),
+  net_weight_kg numeric(12, 2) generated always as
+    (gross_weight_kg - container_weight_kg) stored,
+  delivery_date date not null default current_date,
+  fee_per_kg numeric(12, 2) not null default 10 check (fee_per_kg >= 0),
+  storage_fee_amount numeric(14, 2) not null default 0
+    check (storage_fee_amount >= 0),
+  payment_method text check (payment_method in ('Cash', 'Bank transfer', 'Mobile money')),
+  payment_reference text,
+  payment_status text not null default 'unpaid'
+    check (payment_status in ('unpaid', 'submitted', 'verified', 'rejected')),
+  status text not null default 'awaiting_approval'
+    check (status in ('awaiting_approval', 'approved_awaiting_delivery', 'awaiting_confirmation', 'confirmed')),
+  payment_verified_by uuid references auth.users(id) on delete set null,
+  payment_verified_at timestamptz,
+  approved_by uuid references auth.users(id) on delete set null,
+  approved_at timestamptz,
+  confirmed_by uuid references auth.users(id) on delete set null,
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (gross_weight_kg > container_weight_kg),
+  check ((payment_method is null) = (payment_reference is null)),
+  check (
+    (payment_status = 'verified' and payment_verified_at is not null)
+    or (payment_status <> 'verified' and payment_verified_at is null)
+  )
+);
+
+alter table public.farmer_delivery_requests
+  add column if not exists confirmed_by uuid references auth.users(id) on delete set null;
+alter table public.farmer_delivery_requests
+  add column if not exists confirmed_at timestamptz;
+alter table public.farmer_delivery_requests
+  alter column status set default 'awaiting_approval';
+alter table public.farmer_delivery_requests
+  drop constraint if exists farmer_delivery_requests_status_check;
+alter table public.farmer_delivery_requests
+  drop constraint if exists farmer_delivery_requests_check3;
+alter table public.farmer_delivery_requests
+  drop constraint if exists farmer_delivery_requests_approval_check;
+
+update public.farmer_delivery_requests
+set status = case
+      when status in ('awaiting_payment', 'payment_submitted') then 'awaiting_approval'
+      else status
+    end,
+    approved_at = case
+      when status = 'confirmed' then coalesce(approved_at, created_at)
+      when status in ('awaiting_payment', 'payment_submitted') then null
+      else approved_at
+    end,
+    confirmed_at = case
+      when status = 'confirmed' then coalesce(confirmed_at, approved_at, created_at)
+      else confirmed_at
+    end;
+
+alter table public.farmer_delivery_requests
+  add constraint farmer_delivery_requests_status_check
+  check (status in ('awaiting_approval', 'approved_awaiting_delivery', 'awaiting_confirmation', 'confirmed'));
+alter table public.farmer_delivery_requests
+  add constraint farmer_delivery_requests_approval_check
+  check (
+    (status = 'awaiting_approval' and approved_at is null and confirmed_at is null)
+    or (status in ('approved_awaiting_delivery', 'awaiting_confirmation') and approved_at is not null and confirmed_at is null)
+    or (status = 'confirmed' and approved_at is not null and confirmed_at is not null)
+  );
 
 create table if not exists public.produce_batches (
   id uuid primary key default gen_random_uuid(),
@@ -212,6 +296,339 @@ alter table public.admin_audit_logs
     'account_updated', 'account_disabled', 'account_restored', 'account_deleted'
   ));
 
+create or replace function public.current_user_has_role(allowed_roles text[])
+returns boolean
+language sql
+stable
+set search_path = public, pg_temp
+as $$
+  select coalesce(
+    (auth.jwt() -> 'app_metadata' ->> 'role') = any (allowed_roles),
+    false
+  );
+$$;
+
+create or replace function public.set_public_role_on_signup()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  requested_role text := new.raw_user_meta_data ->> 'requested_role';
+begin
+  if coalesce(new.raw_app_meta_data ->> 'role', '') = ''
+     and requested_role in ('farmer', 'buyer') then
+    new.raw_app_meta_data :=
+      coalesce(new.raw_app_meta_data, '{}'::jsonb) ||
+      jsonb_build_object('role', requested_role);
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.sync_profile_for_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  assigned_role text := new.raw_app_meta_data ->> 'role';
+begin
+  if assigned_role in (
+    'admin', 'manager', 'officer', 'inspector', 'storekeeper',
+    'finance', 'transport', 'farmer', 'buyer'
+  ) then
+    insert into public.profiles (user_id, role)
+    values (new.id, assigned_role)
+    on conflict (user_id) do update set role = excluded.role;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_public_role_on_signup on auth.users;
+create trigger set_public_role_on_signup
+before insert on auth.users
+for each row execute function public.set_public_role_on_signup();
+
+drop trigger if exists sync_profile_for_auth_user on auth.users;
+create trigger sync_profile_for_auth_user
+after insert or update on auth.users
+for each row execute function public.sync_profile_for_auth_user();
+
+update auth.users
+set raw_app_meta_data =
+  coalesce(raw_app_meta_data, '{}'::jsonb) ||
+  jsonb_build_object('role', raw_user_meta_data ->> 'requested_role')
+where raw_user_meta_data ->> 'requested_role' in ('farmer', 'buyer')
+  and coalesce(raw_app_meta_data ->> 'role', '') = '';
+
+insert into public.profiles (user_id, role)
+select id, raw_app_meta_data ->> 'role'
+from auth.users
+where raw_app_meta_data ->> 'role' in (
+  'admin', 'manager', 'officer', 'inspector', 'storekeeper',
+  'finance', 'transport', 'farmer', 'buyer'
+)
+on conflict (user_id) do update set role = excluded.role;
+
+create or replace function public.prepare_farmer_delivery_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  auth_name text;
+  auth_email text;
+begin
+  if not public.current_user_has_role(array['farmer']) then
+    raise exception 'Only farmer accounts can submit produce deliveries';
+  end if;
+
+  if new.gross_weight_kg <= new.container_weight_kg then
+    raise exception 'Requested product quantity must be greater than zero';
+  end if;
+
+  select coalesce(raw_user_meta_data ->> 'full_name', email), email
+  into auth_name, auth_email
+  from auth.users
+  where id = auth.uid();
+
+  new.farmer_user_id := auth.uid();
+  new.farmer_name := coalesce(auth_name, 'Farmer');
+  new.farmer_email := coalesce(auth_email, '');
+  new.fee_per_kg := 10;
+  new.storage_fee_amount := round(
+    (new.gross_weight_kg - new.container_weight_kg) * 10,
+    2
+  );
+  new.payment_method := null;
+  new.payment_reference := null;
+  new.payment_status := 'unpaid';
+  new.payment_verified_by := null;
+  new.payment_verified_at := null;
+  new.status := 'awaiting_approval';
+  new.approved_by := null;
+  new.approved_at := null;
+  new.confirmed_by := null;
+  new.confirmed_at := null;
+  return new;
+end;
+$$;
+
+create or replace function public.handle_farmer_delivery_request_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if public.current_user_has_role(array['farmer']) then
+    if old.farmer_user_id <> auth.uid()
+       or old.status <> 'approved_awaiting_delivery'
+       or new.status <> 'awaiting_confirmation'
+       or (to_jsonb(new) - 'status') is distinct from (to_jsonb(old) - 'status') then
+      raise exception 'Only an approved request can be marked as sent by its farmer';
+    end if;
+  elsif public.current_user_has_role(array['admin']) then
+    if old.status = 'awaiting_approval'
+       and new.status = 'approved_awaiting_delivery'
+       and (to_jsonb(new) - array['status', 'approved_by', 'approved_at']) is not distinct from
+           (to_jsonb(old) - array['status', 'approved_by', 'approved_at']) then
+      new.approved_by := auth.uid();
+      new.approved_at := now();
+    elsif old.status = 'awaiting_confirmation'
+       and new.status = 'confirmed'
+       and (to_jsonb(new) - array['status', 'confirmed_by', 'confirmed_at']) is not distinct from
+           (to_jsonb(old) - array['status', 'confirmed_by', 'confirmed_at']) then
+      new.confirmed_by := auth.uid();
+      new.confirmed_at := now();
+    else
+      raise exception 'Only pending requests can be approved and only sent products can be confirmed';
+    end if;
+  else
+    raise exception 'This account cannot update delivery requests';
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.notify_farmer_delivery_request_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'approved_awaiting_delivery' and old.status is distinct from new.status then
+    insert into public.notifications (user_id, title, body, type)
+    values (
+      new.farmer_user_id,
+      'Storage request approved',
+      'Your request for ' || new.crop || ' (' || new.net_weight_kg::text ||
+        ' kg) is approved. You can now send the product.',
+      'info'
+    );
+  end if;
+
+  if new.status = 'awaiting_confirmation' and old.status is distinct from new.status then
+    insert into public.notifications (user_id, title, body, type)
+    select user_id, 'Product awaiting confirmation',
+      new.farmer_name || ' marked ' || new.crop || ' (' ||
+        new.net_weight_kg::text || ' kg) as sent. Confirm receipt when it arrives.',
+      'info'
+    from public.profiles
+    where role = 'admin';
+  end if;
+
+  if new.status = 'confirmed' and old.status is distinct from 'confirmed' then
+    insert into public.notifications (user_id, title, body, type)
+    values (
+      new.farmer_user_id,
+      'Delivery confirmed',
+      'Your ' || new.crop || ' delivery (' || new.net_weight_kg::text ||
+        ' kg) has been confirmed by the cooperative.',
+      'info'
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.notify_admin_farmer_delivery_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.notifications (user_id, title, body, type)
+  select user_id, 'New product storage request',
+    new.farmer_name || ' requested storage for ' || new.crop || ' (' ||
+      new.net_weight_kg::text || ' kg). Estimated fee: RWF ' ||
+      new.storage_fee_amount::text || '.',
+    'info'
+  from public.profiles
+  where role = 'admin';
+  return new;
+end;
+$$;
+
+create or replace function public.set_storage_fee_updated_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  new.updated_by := auth.uid();
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists prepare_farmer_delivery_request on public.farmer_delivery_requests;
+create trigger prepare_farmer_delivery_request
+before insert on public.farmer_delivery_requests
+for each row execute function public.prepare_farmer_delivery_request();
+
+drop trigger if exists handle_farmer_delivery_request_update on public.farmer_delivery_requests;
+create trigger handle_farmer_delivery_request_update
+before update on public.farmer_delivery_requests
+for each row execute function public.handle_farmer_delivery_request_update();
+
+drop trigger if exists notify_farmer_delivery_request_update on public.farmer_delivery_requests;
+create trigger notify_farmer_delivery_request_update
+after update on public.farmer_delivery_requests
+for each row execute function public.notify_farmer_delivery_request_update();
+
+drop trigger if exists notify_admin_farmer_delivery_request on public.farmer_delivery_requests;
+create trigger notify_admin_farmer_delivery_request
+after insert on public.farmer_delivery_requests
+for each row execute function public.notify_admin_farmer_delivery_request();
+
+drop trigger if exists set_storage_fee_updated_at on public.storage_fee_settings;
+create trigger set_storage_fee_updated_at
+before insert or update on public.storage_fee_settings
+for each row execute function public.set_storage_fee_updated_at();
+
+alter table public.storage_fee_settings enable row level security;
+alter table public.farmer_delivery_requests enable row level security;
+
+drop policy if exists storage_fee_settings_read on public.storage_fee_settings;
+create policy storage_fee_settings_read
+on public.storage_fee_settings for select to authenticated
+using (true);
+
+drop policy if exists storage_fee_settings_admin_write on public.storage_fee_settings;
+create policy storage_fee_settings_admin_write
+on public.storage_fee_settings for all to authenticated
+using (public.current_user_has_role(array['admin']))
+with check (public.current_user_has_role(array['admin']));
+
+drop policy if exists farmer_delivery_requests_read on public.farmer_delivery_requests;
+create policy farmer_delivery_requests_read
+on public.farmer_delivery_requests for select to authenticated
+using (
+  farmer_user_id = auth.uid()
+  or public.current_user_has_role(array['admin'])
+);
+
+drop policy if exists farmer_delivery_requests_insert on public.farmer_delivery_requests;
+create policy farmer_delivery_requests_insert
+on public.farmer_delivery_requests for insert to authenticated
+with check (
+  farmer_user_id = auth.uid()
+  and public.current_user_has_role(array['farmer'])
+);
+
+drop policy if exists farmer_delivery_requests_farmer_payment on public.farmer_delivery_requests;
+drop policy if exists farmer_delivery_requests_farmer_send on public.farmer_delivery_requests;
+create policy farmer_delivery_requests_farmer_send
+on public.farmer_delivery_requests for update to authenticated
+using (
+  farmer_user_id = auth.uid()
+  and public.current_user_has_role(array['farmer'])
+  and status = 'approved_awaiting_delivery'
+)
+with check (
+  farmer_user_id = auth.uid()
+  and public.current_user_has_role(array['farmer'])
+  and status = 'awaiting_confirmation'
+);
+
+drop policy if exists farmer_delivery_requests_staff_update on public.farmer_delivery_requests;
+create policy farmer_delivery_requests_staff_update
+on public.farmer_delivery_requests for update to authenticated
+using (public.current_user_has_role(array['admin']))
+with check (public.current_user_has_role(array['admin']));
+
+drop policy if exists notifications_read_own on public.notifications;
+create policy notifications_read_own
+on public.notifications for select to authenticated
+using (user_id = auth.uid());
+
+revoke all on public.storage_fee_settings from anon, authenticated;
+grant select on public.storage_fee_settings to authenticated;
+grant insert, update on public.storage_fee_settings to authenticated;
+
+revoke all on public.farmer_delivery_requests from anon, authenticated;
+grant select on public.farmer_delivery_requests to authenticated;
+grant insert (
+  crop, variety, collection_centre, gross_weight_kg,
+  container_weight_kg, delivery_date
+) on public.farmer_delivery_requests to authenticated;
+grant update (status) on public.farmer_delivery_requests to authenticated;
+
+revoke all on public.notifications from anon, authenticated;
+grant select on public.notifications to authenticated;
+
+revoke all on function public.current_user_has_role(text[]) from public, anon;
+grant execute on function public.current_user_has_role(text[]) to authenticated;
+
 create index if not exists farmers_centre_id_idx
   on public.farmers(collection_centre_id);
 create index if not exists schedules_farmer_date_idx
@@ -230,6 +647,11 @@ create index if not exists losses_batch_id_idx
   on public.stock_losses(batch_id);
 create index if not exists notifications_user_date_idx
   on public.notifications(user_id, created_at desc);
+create unique index if not exists farmer_delivery_requests_payment_reference_idx
+  on public.farmer_delivery_requests(payment_reference)
+  where payment_reference is not null;
+create index if not exists farmer_delivery_requests_farmer_date_idx
+  on public.farmer_delivery_requests(farmer_user_id, created_at desc);
 create index if not exists activity_logs_created_at_idx
   on public.activity_logs(created_at desc);
 create index if not exists admin_audit_logs_created_at_idx

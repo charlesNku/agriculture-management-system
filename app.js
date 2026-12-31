@@ -1,4 +1,5 @@
 const STORAGE_KEY = "agricollect_mvp_v1";
+const STORAGE_FEE_PER_KG = 10;
 
 const roles = {
   admin: "System Administrator",
@@ -126,6 +127,12 @@ let session = null;
 let supabaseClient = null;
 let currentPage = "dashboard";
 let adminAccounts = [];
+let sharedDeliveryRequests = [];
+let sharedNotifications = [];
+let sharedDataError = "";
+let sharedRefreshTimer = null;
+let knownSharedNotificationIds = new Set();
+let sharedRefreshErrorNotified = false;
 
 const navByRole = {
   manager:["dashboard","farmers","seedfollowup","deliveries","stock","payments","orders","reports","users"],
@@ -395,6 +402,8 @@ function init() {
       return;
     }
     if(result.error){toast("Could not sign out: "+result.error.message);return;}
+    if(sharedRefreshTimer)clearInterval(sharedRefreshTimer);
+    sharedRefreshTimer=null;
     session=null;
     document.getElementById("app").classList.add("hidden");
     document.getElementById("loginScreen").classList.remove("hidden");
@@ -446,7 +455,36 @@ async function activateSupabaseUser(user) {
     farmerId: appMetadata.farmer_id || null,
     buyerId: appMetadata.buyer_id || null
   };
+  await refreshSharedData();
   startApp();
+}
+
+async function refreshSharedData(notifyNew=false) {
+  if (!supabaseClient || !session) return null;
+  const canViewDeliveryRequests=["farmer","admin"].includes(session.role);
+  const requestsQuery=canViewDeliveryRequests
+    ? supabaseClient.from("farmer_delivery_requests").select("*").order("created_at",{ascending:false}).limit(100)
+    : Promise.resolve({data:[],error:null});
+  try {
+    const [requestsResult,notificationsResult]=await Promise.all([
+      requestsQuery,
+      supabaseClient.from("notifications").select("id,title,body,type,read_at,created_at").order("created_at",{ascending:false}).limit(50)
+    ]);
+    const resultError=requestsResult.error||notificationsResult.error;
+    if(resultError)throw resultError;
+    sharedDeliveryRequests=requestsResult.data||[];
+    sharedNotifications=notificationsResult.data||[];
+    const newNotifications=sharedNotifications.filter(item=>!knownSharedNotificationIds.has(item.id));
+    if(notifyNew&&newNotifications.length){
+      toast(`New notification: ${newNotifications[0].title}`);
+    }
+    knownSharedNotificationIds=new Set(sharedNotifications.map(item=>item.id));
+    sharedDataError="";
+    return null;
+  } catch(error) {
+    sharedDataError=error.message||"Unable to load shared delivery information.";
+    return error;
+  }
 }
 
 function startApp() {
@@ -455,6 +493,23 @@ function startApp() {
   document.getElementById("headerName").textContent=session.name;
   document.getElementById("headerRole").textContent=roles[session.role];
   document.getElementById("headerAvatar").textContent=session.name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();
+  if(sharedRefreshTimer)clearInterval(sharedRefreshTimer);
+  sharedRefreshTimer=setInterval(async()=>{
+    const error=await refreshSharedData(true);
+    if(error){
+      if(!sharedRefreshErrorNotified){
+        toast("Live delivery updates are unavailable: "+error.message);
+        sharedRefreshErrorNotified=true;
+      }
+      if(!document.querySelector("#modalRoot .modal"))renderPage(currentPage);
+      return;
+    }
+    sharedRefreshErrorNotified=false;
+    renderNav();
+    if(!document.querySelector("#modalRoot .modal")&&["dashboard","deliveries"].includes(currentPage)){
+      renderPage(currentPage);
+    }
+  },30000);
   renderNav(); renderPage("dashboard");
 }
 function renderNav() {
@@ -465,7 +520,7 @@ function renderNav() {
   }).join("");
   nav.queryState=nav.querySelectorAll;
   nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{renderPage(b.dataset.page);document.getElementById("sidebar").classList.remove("open");});
-  document.getElementById("notificationCount").textContent=db.notifications.length;
+  document.getElementById("notificationCount").textContent=db.notifications.length+sharedNotifications.filter(item=>!item.read_at).length;
 }
 function renderPage(page) {
   currentPage=page; renderNav();
@@ -480,8 +535,67 @@ function pageHeader(title,subtitle,actions="") {
 function metric(title,value,icon,foot="") {
   return `<article class="metric-card"><div class="metric-top"><span>${title}</span><span class="metric-icon">${icon}</span></div><div class="metric-value">${value}</div><div class="metric-foot">${foot}</div></article>`;
 }
+function sharedDataNotice() {
+  return sharedDataError
+    ? `<section class="panel shared-error"><div class="panel-body"><strong>Shared delivery data could not be loaded.</strong><p>${escapeHtml(sharedDataError)}</p><p>Confirm that the latest <code>supabase/schema.sql</code> has been applied in the Supabase SQL Editor, then reload.</p></div></section>`
+    : "";
+}
+function deliveryRequestStatus(request) {
+  if(request.status==="awaiting_approval")return "Awaiting administrator approval";
+  if(request.status==="approved_awaiting_delivery")return "Approved — awaiting product";
+  if(request.status==="awaiting_confirmation")return "Waiting for product confirmation";
+  if(request.status==="confirmed")return "Confirmed";
+  return request.status;
+}
+function sharedDeliveryRequestsPanel(requests,title="Product delivery history") {
+  if(!requests.length){
+    return `<section class="panel"><div class="panel-header"><div><h3>${title}</h3><p>Track each request from administrator approval through product confirmation.</p></div></div><div class="empty-state">No product storage requests yet.</div></section>`;
+  }
+  const isStaff=session.role==="admin";
+  const header=isStaff
+    ?`<th>Farmer</th><th>Product</th><th>Variety</th><th>Quantity</th><th>Storage fee</th><th>Requested date</th><th>Status</th><th>Actions</th>`
+    :`<th>Product</th><th>Variety</th><th>Collection centre</th><th>Planned date</th><th>Quantity</th><th>Storage fee</th><th>Status</th><th>Actions</th>`;
+  const rows=requests.map(request=>{
+    const status=deliveryRequestStatus(request);
+    const statusClassName=request.status==="confirmed"?"green":request.status==="approved_awaiting_delivery"?"blue":"orange";
+    let actions="";
+    if(session.role==="farmer"&&request.status==="approved_awaiting_delivery"){
+      actions=`<button class="table-action" data-action="markSharedProductSent" data-id="${escapeHtml(request.id)}">Mark product sent</button>`;
+    }else if(session.role==="admin"&&request.status==="awaiting_approval"){
+      actions=`<button class="table-action" data-action="approveSharedDelivery" data-id="${escapeHtml(request.id)}">Approve request</button>`;
+    }else if(session.role==="admin"&&request.status==="awaiting_confirmation"){
+      actions=`<button class="table-action" data-action="confirmSharedDelivery" data-id="${escapeHtml(request.id)}">Confirm product received</button>`;
+    }else{
+      actions=request.status==="approved_awaiting_delivery"&&isStaff
+        ?'<span class="muted">Waiting for farmer</span>'
+        :'<span class="muted">—</span>';
+    }
+    const details=isStaff
+      ?`<td><strong>${escapeHtml(request.farmer_name)}</strong><small class="table-subtext">${escapeHtml(request.farmer_email)}</small></td>
+        <td>${escapeHtml(request.crop)}</td><td>${escapeHtml(request.variety)}</td><td>${Number(request.net_weight_kg).toLocaleString()} kg</td>
+        <td>${money(request.storage_fee_amount)}</td><td>${new Date(request.created_at).toLocaleDateString()}</td>`
+      :`<td><strong>${escapeHtml(request.crop)}</strong></td><td>${escapeHtml(request.variety)}</td>
+        <td>${escapeHtml(request.collection_centre)}</td><td>${escapeHtml(request.delivery_date)}</td>
+        <td>${Number(request.net_weight_kg).toLocaleString()} kg</td><td>${money(request.storage_fee_amount)}</td>`;
+    return `<tr>${details}<td><span class="status ${statusClassName}">${escapeHtml(status)}</span></td><td>${actions}</td></tr>`;
+  }).join("");
+  return `<section class="panel"><div class="panel-header"><div><h3>${title}</h3><p>${isStaff?"Approve new requests and confirm products when they arrive.":"Review every request, estimated fee, and confirmation status."}</p></div></div><div class="panel-body"><div class="table-wrap"><table><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+function farmerDeliveryWorkflow() {
+  return `<section class="panel"><div class="panel-header"><div><h3>How storage requests work</h3><p>Storage is charged at ${money(STORAGE_FEE_PER_KG)} per kilogram.</p></div><span class="status green">${money(STORAGE_FEE_PER_KG)} / kg</span></div><div class="panel-body"><div class="delivery-steps"><div><span>1</span><strong>Request storage</strong><small>Choose your product, collection centre, planned date, and quantity.</small></div><div><span>2</span><strong>Wait for approval</strong><small>An administrator reviews your request and sends you an update.</small></div><div><span>3</span><strong>Send your product</strong><small>After approval, mark it sent. The administrator confirms when it arrives.</small></div></div><p class="muted delivery-payment-note">The storage fee shown is an estimate based on the requested kilograms.</p></div></section>`;
+}
 function systemInformation() {
   return `<section class="panel"><div class="panel-header"><h3>Information for this system</h3></div><div class="panel-body"><p>AgriCollect helps cooperatives manage farmer registration, produce collection, seed distribution, and field follow-up visits.</p></div></section>`;
+}
+function recentNotifications(limit=4) {
+  return [
+    ...sharedNotifications.map(item=>({
+      title:item.title,
+      text:item.body,
+      time:new Date(item.created_at).toLocaleString()
+    })),
+    ...db.notifications
+  ].slice(0,limit);
 }
 function dashboard() {
   if(session.role==="farmer") return farmerDashboard();
@@ -505,8 +619,12 @@ function dashboard() {
   ${metric("Rejected / lost",(rejected+db.losses.reduce((a,l)=>a+l.quantity,0))+" kg","&#9888;", "This month")}
   ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}
   ${metric("Seed follow-ups due",seedFollowUpsDue,"&#127806;","Field visits needed")}`;
+  if(session.role==="admin"){
+    cards+=`${metric("Requests awaiting approval",sharedDeliveryRequests.filter(request=>request.status==="awaiting_approval").length,"&#9716;","Farmer storage requests")}
+    ${metric("Products to confirm",sharedDeliveryRequests.filter(request=>request.status==="awaiting_confirmation").length,"&#9878;","Marked as sent by farmers")}`;
+  }
   const adminNotice=session.role==="admin"
-    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Account management and admin changes are shared through Supabase. Cooperative records shown here are still stored in this browser only; shared records are not enabled yet.</p></div></section>`
+    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Review farmer storage requests, approve delivery, and confirm products received from the Deliveries page.</p></div></section>`
     : "";
   return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
@@ -516,29 +634,42 @@ function dashboard() {
       <div class="chart-bars">${[42,68,54,82,76,93].map((h,i)=>`<div class="bar-group"><div class="bar" style="height:${h}%"></div><div class="bar light" style="height:${Math.max(20,h-18)}%"></div><span class="bar-label">${["Jul","Aug","Sep","Oct","Nov","Dec"][i]}</span></div>`).join("")}</div>
       <div class="chart-legend"><span><i class="legend-dot" style="background:#31865a"></i>Accepted</span><span><i class="legend-dot" style="background:#9dc6ad"></i>Expected</span></div>
     </div></section>
-    <section class="panel"><div class="panel-header"><div><h3>Alerts & notifications</h3><p>Items requiring attention</p></div></div><div class="alert-list">${db.notifications.slice(0,4).map(n=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.text)}</p></div><time>${escapeHtml(n.time)}</time></div>`).join("")}</div></section>
+    <section class="panel"><div class="panel-header"><div><h3>Alerts & notifications</h3><p>Items requiring attention</p></div></div><div class="alert-list">${recentNotifications().map(item=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.text)}</p></div><time>${escapeHtml(item.time||"")}</time></div>`).join("")}</div></section>
   </div>
   <section class="panel"><div class="panel-header"><div><h3>Recent activity</h3><p>Latest system transactions</p></div></div><div class="table-wrap"><table><thead><tr><th>Activity</th><th>User</th><th>Date & time</th></tr></thead><tbody>${db.activity.slice(0,6).map(a=>`<tr><td>${escapeHtml(a.text)}</td><td>${escapeHtml(a.user)}</td><td>${escapeHtml(a.time)}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 function farmerDashboard() {
-  const ds=db.deliveries.filter(isCurrentFarmerDelivery);
-  const linkedFarmer=db.farmers.find(farmer=>farmer.id===session.farmerId);
-  const mySubmission=farmerSubmissionForSession();
-  const profileStatus=mySubmission?.status|| (linkedFarmer?"Confirmed":"Needs information");
+  const legacyDeliveries=db.deliveries.filter(isCurrentFarmerDelivery);
   const seedRecords=(db.seedDistributions||[]).filter(distribution=>distribution.farmerId===session.farmerId);
   const nextSeedVisit=seedRecords
     .map(distribution=>latestSeedFollowUp(distribution)?.nextVisitDate)
     .filter(date=>date&&date>=new Date().toISOString().slice(0,10))
     .sort()[0]||"None";
-  return pageHeader("My farm dashboard","Personal collection and payment overview")+
-  `<div class="cards-grid">${metric("My deliveries",ds.length,"&#9878;","This year")}
-  ${metric("Collected",ds.reduce((a,d)=>a+d.accepted,0)+" kg","&#127806;","Accepted produce")}
-  ${metric("Amount outstanding",money(ds.reduce((a,d)=>a+d.amount-d.paid,0)),"&#36;","Unpaid balance")}
-  ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}
+  const awaitingApproval=sharedDeliveryRequests.filter(request=>request.status==="awaiting_approval").length;
+  const awaitingDelivery=sharedDeliveryRequests.filter(request=>request.status==="approved_awaiting_delivery").length;
+  const awaitingConfirmation=sharedDeliveryRequests.filter(request=>request.status==="awaiting_confirmation").length;
+  const confirmed=sharedDeliveryRequests.filter(request=>request.status==="confirmed");
+  const submittedKg=sharedDeliveryRequests.reduce((sum,request)=>sum+Number(request.net_weight_kg||0),0);
+  const estimatedFees=sharedDeliveryRequests.reduce((sum,request)=>sum+Number(request.storage_fee_amount||0),0);
+  const linkedFarmer=db.farmers.find(farmer=>farmer.id===session.farmerId);
+  const mySubmission=farmerSubmissionForSession();
+  const profileStatus=mySubmission?.status|| (linkedFarmer?"Confirmed":"Needs information");
+  return pageHeader("My farm dashboard","Request product storage and track every step through confirmation",
+    `<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Request storage</button>`)+
+  sharedDataNotice()+
+  `<div class="cards-grid">${metric("Storage requests",sharedDeliveryRequests.length,"&#9878;","All requests")}
+  ${metric("Quantity requested",submittedKg.toLocaleString()+" kg","&#127806;","Across all requests")}
+  ${metric("Waiting for approval",awaitingApproval,"&#9716;","Administrator review")}
+  ${metric("Approved — send product",awaitingDelivery,"&#10003;","Ready for delivery")}
+  ${metric("Waiting for confirmation",awaitingConfirmation,"&#9878;","Product marked as sent")}
+  ${metric("Confirmed",confirmed.length,"&#10003;","Received by cooperative")}
+  ${metric("Estimated storage fees",money(estimatedFees),"&#36;",`${money(STORAGE_FEE_PER_KG)} per kg`)}
   ${metric("Seed distributions",seedRecords.length,"&#127793;","Linked to your farm")}
   ${metric("Next seed visit",nextSeedVisit,"&#9716;","Follow-up")}</div>
-  ${systemInformation()}<section class="panel"><div class="panel-header"><div><h3>Farmer record information</h3><p>Submit or update the information the administrator needs to verify your farm.</p></div><span class="status ${statusClass(profileStatus)}">${escapeHtml(profileStatus)}</span></div><div class="panel-body"><div class="header-actions"><button class="secondary-btn" data-action="openModal" data-modal="farmerProfile">${linkedFarmer?"Update profile":"Complete profile"}</button>${linkedFarmer||mySubmission?`<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Submit product delivery</button>`:""}</div></div></section>
-  <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
+  ${farmerDeliveryWorkflow()}
+  ${sharedDeliveryRequestsPanel(sharedDeliveryRequests,"Product storage requests")}
+  <section class="panel"><div class="panel-header"><div><h3>Farmer record information</h3><p>Keep your cooperative profile details current.</p></div><span class="status ${statusClass(profileStatus)}">${escapeHtml(profileStatus)}</span></div><div class="panel-body"><button class="secondary-btn" data-action="openModal" data-modal="farmerProfile">${linkedFarmer?"Update profile":"Complete profile"}</button></div></section>
+  ${legacyDeliveries.length?`<section class="panel"><div class="panel-header"><h3>Previously recorded deliveries</h3></div><div class="table-wrap">${deliveryTable(legacyDeliveries)}</div></section>`:""}`;
 }
 function buyerDashboard() {
   const os=db.orders.filter(o=>o.buyerId===session.buyerId);
@@ -576,22 +707,23 @@ function isCurrentFarmerDelivery(delivery){
 }
 function deliveries() {
   const submission=session.role==="farmer"?farmerSubmissionForSession():null;
-  const linkedFarmer=session.role==="farmer"&&db.farmers.some(farmer=>farmer.id===session.farmerId);
-  const hasFarmerProfile=linkedFarmer||Boolean(submission);
   const visible=session.role==="farmer"?db.deliveries.filter(isCurrentFarmerDelivery):db.deliveries;
   const actions=session.role==="farmer"
-    ? hasFarmerProfile
-      ? `<button class="secondary-btn" data-action="openModal" data-modal="farmerProfile">Update farmer profile</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Submit product delivery</button>`
-      : `<button class="primary-btn" data-action="openModal" data-modal="farmerProfile">Complete farmer profile</button>`
+    ? `<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Request storage</button>`
     : `<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`;
-  const profileNotice=session.role!=="farmer"?"":!hasFarmerProfile
-    ? `<section class="panel"><div class="panel-body"><strong>Complete your farmer profile first</strong><p class="muted">Submit your contact, farm location, and crop information to enable product delivery submissions.</p><button class="primary-btn" data-action="openModal" data-modal="farmerProfile">Complete farmer profile</button></div></section>`
-    : submission?.status==="Submitted"
-      ? `<section class="panel"><div class="panel-body"><strong>Your farmer profile is awaiting administrator approval.</strong><p class="muted">You can submit a product delivery while your profile is under review.</p></div></section>`
-      : "";
+  const profileNotice=session.role==="farmer"&&submission?.status==="Submitted"
+    ? `<section class="panel"><div class="panel-body"><strong>Your farmer profile is awaiting administrator approval.</strong><p class="muted">Product submissions are still linked securely to your signed-in account.</p></div></section>`
+    : "";
+  const canReviewShared=session.role==="admin";
+  const sharedPanel=session.role==="farmer"||canReviewShared
+    ?sharedDeliveryRequestsPanel(sharedDeliveryRequests,session.role==="farmer"?"My storage requests":"Farmer storage requests")
+    :"";
+  const localPanel=visible.length||session.role!=="farmer"
+    ?`<section class="panel"><div class="panel-header"><h3>${session.role==="farmer"?"Previously recorded deliveries":"Local delivery records"}</h3></div><div class="panel-body"><div class="toolbar"><input id="deliverySearch" placeholder="Search receipt or farmer"><select id="deliveryStatus"><option value="">All statuses</option><option>Confirmed</option><option>Awaiting confirmation</option><option>Awaiting inspection</option></select></div><div class="table-wrap">${deliveryTable(visible)}</div></div></section>`
+    :"";
   return pageHeader(session.role==="farmer"?"My produce deliveries":"Produce deliveries",session.role==="farmer"?"Submit products and track administrator confirmation":"Record weights and confirm produce collections",
-    actions)+profileNotice+
-  `<section class="panel"><div class="panel-header"><h3>Delivery records</h3></div><div class="panel-body"><div class="toolbar"><input id="deliverySearch" placeholder="Search receipt or farmer"><select id="deliveryStatus"><option value="">All statuses</option><option>Confirmed</option><option>Awaiting confirmation</option><option>Awaiting inspection</option></select></div><div class="table-wrap">${deliveryTable(visible)}</div></div></section>`;
+    actions)+sharedDataNotice()+profileNotice+
+    (session.role==="admin"?`<section class="panel"><div class="panel-body"><strong>Storage rate: ${money(STORAGE_FEE_PER_KG)} per kilogram</strong><p class="muted">The rate is calculated automatically for every new farmer request.</p></div></section>`:"")+sharedPanel+localPanel;
 }
 function inspections() {
   const pending=db.deliveries.filter(d=>!d.inspected);
@@ -920,9 +1052,18 @@ function openModal(type,id){
     title="Register farmer";
     body=`<div class="form-grid"><div class="field"><label for="mName">Farmer name *</label><input id="mName" maxlength="120" required></div><div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" autocomplete="tel" required></div><div class="field"><label for="mDistrict">District *</label><select id="mDistrict" required></select></div><div class="field"><label for="mSector">Sector *</label><select id="mSector" required disabled></select></div><div class="field"><label for="mCell">Cell *</label><select id="mCell" required disabled></select></div><div class="field"><label for="mVillage">Village *</label><select id="mVillage" required disabled></select></div><div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre" required>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label for="mCrops">Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
   }else if(type==="delivery"){
-    title=session.role==="farmer"?"Submit product delivery":"Record produce delivery";
+    title=session.role==="farmer"?"Request product storage":"Record produce delivery";
     const farmerField=session.role==="farmer"?"":`<div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div>`;
-    body=`<div class="form-grid">${farmerField}<div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
+    const centreField=session.role==="farmer"
+      ?`<div class="field"><label for="mCentre">Collection centre *</label><input id="mCentre" maxlength="120" placeholder="Enter collection centre" required></div>`
+      :`<div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${escapeHtml(c.name)}</option>`).join("")}</select></div>`;
+    const farmerQuantityField=session.role==="farmer"
+      ?`<div class="field"><label for="mStorageQuantity">Quantity to store (kg) *</label><input id="mStorageQuantity" type="number" min="0.01" step="0.01" placeholder="For example, 25" required></div>`
+      :`<div class="field"><label for="mGross">Gross weight (kg) *</label><input id="mGross" type="number" min="0.01" step="0.01" value="220" required></div><div class="field"><label for="mContainer">Container weight (kg) *</label><input id="mContainer" type="number" min="0" step="0.01" value="20" required></div><div class="field"><label for="mNet">Net weight (kg)</label><input id="mNet" type="number" readonly></div>`;
+    const feeSummary=session.role==="farmer"
+      ?`<div class="delivery-fee-summary"><span>Estimated storage fee</span><strong id="mStorageFee">${money(0)}</strong><small>Calculated as requested kilograms × ${money(STORAGE_FEE_PER_KG)} per kg.</small></div>`
+      :"";
+    body=`<div class="form-grid">${farmerField}<div class="field"><label for="mCrop">Product type *</label><select id="mCrop" required><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option><option>Rice</option><option>Sorghum</option><option>Other</option></select></div><div class="field"><label for="mVariety">Variety *</label><input id="mVariety" maxlength="120" value="Kinigi" required></div>${centreField}${farmerQuantityField}<div class="field"><label for="mDate">${session.role==="farmer"?"Planned delivery date *":"Delivery date *"}</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>${feeSummary}</div>`;
   }else if(type==="inspection"){
     title="Record quality inspection";
     body=`<div class="form-grid"><div class="field"><label>Delivery *</label><select id="mDelivery">${db.deliveries.map(d=>`<option value="${d.id}">${d.receipt} - ${d.farmerName}</option>`).join("")}</select></div><div class="field"><label>Quality grade *</label><select id="mGrade"><option>A</option><option>B</option><option>C</option></select></div><div class="field"><label>Accepted weight (kg) *</label><input id="mAccepted" type="number" min="0" value="190"></div><div class="field"><label>Rejected weight (kg) *</label><input id="mRejected" type="number" min="0" value="10"></div><div class="field"><label>Rejection reason</label><textarea id="mReason" placeholder="Required when rejected weight is above zero"></textarea></div><div class="field"><label>Net weight reference (kg)</label><input id="mNetRef" type="number" readonly></div></div>`;
@@ -962,7 +1103,8 @@ function openModal(type,id){
       <div class="field"><label>Next visit date</label><input id="mSeedNextVisit" type="date"></div>
       <div class="field"><label>Observations *</label><textarea id="mSeedNotes" maxlength="1000" required placeholder="Crop condition, issues, or support needed"></textarea></div></div>`;
   }
-  footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">${type==="farmerProfile"?"Submit for administrator":"Save"}</button>`;
+  const submitLabel=type==="farmerProfile"?"Submit for administrator":type==="delivery"&&session.role==="farmer"?"Send storage request":"Save";
+  footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">${submitLabel}</button>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
   if(type==="farmer"||type==="farmerProfile")bindLocationCascade(
     document.getElementById("mDistrict"),
@@ -984,13 +1126,87 @@ function openModal(type,id){
     populateVillageSelect(village,profileValue.district||"",profileValue.sector||"",selectedCell,selectedVillage);
     bindLocationCascade(district,sector,cell,village);
   }
-  if(type==="delivery"){const calc=()=>{const g=Number(document.getElementById("mGross").value||0),c=Number(document.getElementById("mContainer").value||0);document.getElementById("mNet").value=Math.max(0,g-c)};document.getElementById("mGross").oninput=calc;document.getElementById("mContainer").oninput=calc;calc();}
+  if(type==="delivery"&&session.role==="farmer"){
+    const quantity=document.getElementById("mStorageQuantity");
+    const fee=document.getElementById("mStorageFee");
+    quantity.oninput=()=>{fee.textContent=money(Number(quantity.value||0)*STORAGE_FEE_PER_KG);};
+  }else if(type==="delivery"){
+    const calc=()=>{const g=Number(document.getElementById("mGross").value||0),c=Number(document.getElementById("mContainer").value||0);document.getElementById("mNet").value=Math.max(0,g-c);};
+    document.getElementById("mGross").oninput=calc;document.getElementById("mContainer").oninput=calc;calc();
+  }
   if(type==="inspection"){const d=db.deliveries.find(x=>x.id===document.getElementById("mDelivery").value);document.getElementById("mNetRef").value=d?.net||0;document.getElementById("mDelivery").onchange=e=>{const x=db.deliveries.find(y=>y.id===e.target.value);document.getElementById("mNetRef").value=x?.net||0;document.getElementById("mAccepted").value=x?.accepted||0;document.getElementById("mRejected").value=x?.rejected||0};}
   bindActionButtons(document.getElementById("modalRoot"),currentPage);
 }
 function closeModal(){document.getElementById("modalRoot").innerHTML="";}
 
+async function submitSharedDeliveryRequest() {
+  const quantity=Number(m("mStorageQuantity"));
+  const crop=m("mCrop"),variety=m("mVariety"),centre=m("mCentre"),deliveryDate=m("mDate");
+  if(!crop||!variety||!centre||!deliveryDate||!Number.isFinite(quantity)||quantity<=0){
+    return toast("Complete the product, collection centre, planned date, and a valid quantity");
+  }
+  try {
+    const {data,error}=await supabaseClient.from("farmer_delivery_requests").insert({
+      crop,variety,collection_centre:centre,gross_weight_kg:quantity,
+      container_weight_kg:0,delivery_date:deliveryDate
+    }).select("*").single();
+    if(error)throw error;
+    closeModal();
+    const refreshError=await refreshSharedData();
+    renderPage(currentPage);
+    if(refreshError){
+      toast(`Delivery submitted, but status refresh failed: ${refreshError.message}`);
+      return;
+    }
+    toast(`Storage request sent for ${quantity.toLocaleString()} kg. Estimated fee: ${money(data.storage_fee_amount)}.`);
+  } catch(error) {
+    toast("Could not send storage request: "+error.message);
+  }
+}
+
+async function updateSharedDeliveryStatus(id,status) {
+  const allowedTransitions={
+    approve:{role:"admin",from:"awaiting_approval",to:"approved_awaiting_delivery"},
+    send:{role:"farmer",from:"approved_awaiting_delivery",to:"awaiting_confirmation"},
+    confirm:{role:"admin",from:"awaiting_confirmation",to:"confirmed"}
+  };
+  const transition=allowedTransitions[status];
+  if(!transition||session.role!==transition.role)return toast("You are not authorized to update this storage request");
+  const request=sharedDeliveryRequests.find(item=>item.id===id);
+  if(!request||request.status!==transition.from)return toast("This storage request has already changed. Refresh and try again.");
+  try {
+    const {error}=await supabaseClient.from("farmer_delivery_requests")
+      .update({status:transition.to}).eq("id",id).eq("status",transition.from).select("id").single();
+    if(error)throw error;
+    const refreshError=await refreshSharedData();
+    renderPage(currentPage);
+    if(refreshError){
+      toast(`Request updated, but status refresh failed: ${refreshError.message}`);
+      return;
+    }
+    const messages={
+      approve:"Request approved. The farmer has been notified to send the product.",
+      send:"Product marked as sent. The administrator has been notified to confirm receipt.",
+      confirm:"Product receipt confirmed. The farmer has been notified."
+    };
+    toast(messages[status]);
+  } catch(error) {
+    toast("Could not update storage request: "+error.message);
+  }
+}
+
+function approveSharedDelivery(id) {
+  return updateSharedDeliveryStatus(id,"approve");
+}
+function markSharedProductSent(id) {
+  return updateSharedDeliveryStatus(id,"send");
+}
+async function confirmSharedDelivery(id) {
+  return updateSharedDeliveryStatus(id,"confirm");
+}
+
 function submitModal(type){
+  if(type==="delivery"&&session.role==="farmer")return submitSharedDeliveryRequest();
   let activityText="";
   if(type==="farmerProfile"){
     if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCrops"].some(id=>!m(id))){
@@ -1110,6 +1326,9 @@ function bindActionButtons(root,page){
     if(a==="deleteFarmerProfile")deleteFarmerProfile(el.dataset.id);
     if(a==="approveFarmerSubmission")approveFarmerSubmission(el.dataset.id);
     if(a==="confirmDelivery")confirmDelivery(el.dataset.id);
+    if(a==="approveSharedDelivery")approveSharedDelivery(el.dataset.id);
+    if(a==="markSharedProductSent")markSharedProductSent(el.dataset.id);
+    if(a==="confirmSharedDelivery")confirmSharedDelivery(el.dataset.id);
     if(a==="approveOrder")approveOrder(el.dataset.id);
     if(a==="rejectOrder")rejectOrder(el.dataset.id);
     if(a==="receipt")showReceipt(el.dataset.id);
@@ -1258,7 +1477,8 @@ function showSeedHistory(id){
   bindPageActions(currentPage);
 }
 function renderNotifications(){
-  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal small"><div class="modal-header"><h3>Notifications</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="alert-list">${db.notifications.map(n=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${n.title}</strong><p>${n.text}</p></div></div>`).join("")}</div></div></div></div>`;
+  const notifications=recentNotifications(100);
+  document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal small"><div class="modal-header"><h3>Notifications</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body"><div class="alert-list">${notifications.length?notifications.map(item=>`<div class="alert-item"><div class="alert-icon">&#9888;</div><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.text)}</p></div><time>${escapeHtml(item.time||"")}</time></div>`).join(""):'<div class="empty-state">You’re all caught up.</div>'}</div></div></div></div>`;
   bindPageActions(currentPage);
 }
 function exportCsv(report){
