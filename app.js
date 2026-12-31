@@ -563,7 +563,7 @@ function farmers() {
   submissionPanel+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
-  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`+
+  <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th>Actions</th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button>${session.role==="admin"?` <button class="table-action danger-action" data-action="deleteFarmerProfile" data-id="${escapeHtml(f.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table></div></div></section>`+
   registeredAccounts;
 }
 function registeredFarmerAccounts(){
@@ -1135,6 +1135,7 @@ function bindActionButtons(root,page){
     if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
     if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
     if(a==="deleteAdminFarmer")deleteAdminFarmer(el.dataset.id);
+    if(a==="deleteFarmerProfile")deleteFarmerProfile(el.dataset.id);
     if(a==="approveFarmerSubmission")approveFarmerSubmission(el.dataset.id);
     if(a==="confirmDelivery")confirmDelivery(el.dataset.id);
     if(a==="approveOrder")approveOrder(el.dataset.id);
@@ -1176,6 +1177,18 @@ function filterFarmers(){
   document.querySelectorAll("#pageContent tbody tr").forEach(row=>{
     row.style.display=row.textContent.toLowerCase().includes(q)?"":"none";
   });
+}
+function deleteFarmerProfile(id){
+  if(session.role!=="admin")return toast("Only an administrator can delete farmer profiles");
+  const farmer=db.farmers.find(item=>item.id===id);
+  if(!farmer)return toast("Farmer profile no longer exists. Refresh and try again.");
+  if(!window.confirm(`Delete the farmer profile for ${farmer.name} (${farmer.code})? Delivery, payment, seed, schedule, and batch history will be kept. The sign-in account will not be deleted.`))return;
+  db.farmers=db.farmers.filter(item=>item.id!==id);
+  db.farmerSubmissions=(db.farmerSubmissions||[]).filter(submission=>submission.farmerId!==id);
+  saveDb();
+  addActivity(`Deleted farmer profile ${farmer.code} (${farmer.name}); operational history retained`);
+  renderPage("farmers");
+  toast("Farmer profile deleted; operational history retained");
 }
 function approveFarmerSubmission(id){
   if(session.role!=="admin")return toast("Only an administrator can approve farmer profiles");
