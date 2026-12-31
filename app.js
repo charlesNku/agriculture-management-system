@@ -73,6 +73,7 @@ const seed = {
     {id:"n3",title:"Upcoming collection",text:"3 collections are scheduled for tomorrow",time:"2 hours ago",type:"info"}
   ],
   losses: [],
+  farmerSubmissions: [],
   activity: [
     {id:"a1",text:"Delivery RC-2026-001 confirmed",user:"Eric Officer",time:"2026-12-21 10:32"},
     {id:"a2",text:"Payment of RWF 60,000 recorded",user:"Fiona Finance",time:"2026-12-21 11:05"},
@@ -92,6 +93,11 @@ function loadDb() {
   let removedLegacyPasswords = false;
   let addedSeedDistributions = false;
   let addedFarmerCells = false;
+  let addedFarmerSubmissions = false;
+  if (!Array.isArray(parsed.farmerSubmissions)) {
+    parsed.farmerSubmissions = [];
+    addedFarmerSubmissions = true;
+  }
   if (!Array.isArray(parsed.seedDistributions)) {
     parsed.seedDistributions = [];
     addedSeedDistributions = true;
@@ -111,7 +117,7 @@ function loadDb() {
       return safeUser;
     });
   }
-  if (removedLegacyPasswords || addedSeedDistributions || addedFarmerCells) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+  if (removedLegacyPasswords || addedSeedDistributions || addedFarmerCells || addedFarmerSubmissions) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
   return parsed;
 }
 function saveDb() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
@@ -210,7 +216,7 @@ function addActivity(text) {
 function statusClass(status) {
   if(/confirmed|approved|paid|active|delivered|dispatched/i.test(status)) return "green";
   if(/harvested/i.test(status)) return "green";
-  if(/pending|scheduled|partial|preparing|issued|not planted|sown|germinating|growing|flowering/i.test(status)) return "orange";
+  if(/pending|submitted|awaiting|scheduled|partial|preparing|issued|not planted|sown|germinating|growing|flowering/i.test(status)) return "orange";
   if(/rejected|cancelled|missed|needs support/i.test(status)) return "red";
   return "blue";
 }
@@ -516,6 +522,9 @@ function dashboard() {
 }
 function farmerDashboard() {
   const ds=db.deliveries.filter(d=>d.farmerId===session.farmerId);
+  const linkedFarmer=db.farmers.find(farmer=>farmer.id===session.farmerId);
+  const mySubmission=(db.farmerSubmissions||[]).find(submission=>submission.userId===session.id);
+  const profileStatus=mySubmission?.status|| (linkedFarmer?"Confirmed":"Needs information");
   const seedRecords=(db.seedDistributions||[]).filter(distribution=>distribution.farmerId===session.farmerId);
   const nextSeedVisit=seedRecords
     .map(distribution=>latestSeedFollowUp(distribution)?.nextVisitDate)
@@ -528,7 +537,8 @@ function farmerDashboard() {
   ${metric("Next collection",db.schedules.find(s=>s.farmerId===session.farmerId)?.date||"None","&#9716;","Upcoming")}
   ${metric("Seed distributions",seedRecords.length,"&#127793;","Linked to your farm")}
   ${metric("Next seed visit",nextSeedVisit,"&#9716;","Follow-up")}</div>
-  ${systemInformation()}<section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
+  ${systemInformation()}<section class="panel"><div class="panel-header"><div><h3>Farmer record information</h3><p>Submit or update the information the administrator needs to verify your farm.</p></div><span class="status ${statusClass(profileStatus)}">${escapeHtml(profileStatus)}</span></div><div class="panel-body"><div class="header-actions"><button class="secondary-btn" data-action="openModal" data-modal="farmerProfile">${linkedFarmer?"Update profile":"Complete profile"}</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Submit product delivery</button></div></div></section>
+  <section class="panel"><div class="panel-header"><h3>My recent deliveries</h3></div><div class="table-wrap">${deliveryTable(ds)}</div></section>`;
 }
 function buyerDashboard() {
   const os=db.orders.filter(o=>o.buyerId===session.buyerId);
@@ -543,8 +553,13 @@ function buyerDashboard() {
  
 function farmers() {
   const registeredAccounts=session.role==="admin"?registeredFarmerAccounts():"";
+  const submissions=db.farmerSubmissions||[];
+  const pendingSubmissions=submissions.filter(submission=>submission.status==="Submitted");
+  const submissionPanel=`<section class="panel"><div class="panel-header"><div><h3>Farmer record submissions</h3><p>Information submitted by newly registered farmers.</p></div><span class="status orange">${pendingSubmissions.length} waiting</span></div>
+    <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${submissions.length?submissions.map(submission=>`<tr><td><strong>${escapeHtml(submission.name)}</strong></td><td>${escapeHtml(submission.phone)}</td><td>${escapeHtml(submission.district)}</td><td>${escapeHtml(submission.sector)}</td><td>${escapeHtml(submission.cell)}</td><td>${escapeHtml(submission.village)}</td><td>${escapeHtml(submission.crops)}</td><td><span class="status ${statusClass(submission.status)}">${escapeHtml(submission.status)}</span></td><td>${submission.status==="Submitted"?`<button class="table-action" data-action="approveFarmerSubmission" data-id="${escapeHtml(submission.id)}">Approve</button>`:""}</td></tr>`).join(""):`<tr><td colspan="9">No farmer record submissions yet.</td></tr>`}</tbody></table></div></div></section>`;
   return pageHeader("Farmer management","Register and manage cooperative farmers",
     `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
+  submissionPanel+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
   <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button></td></tr>`).join("")}</tbody></table></div></div></section>`+
@@ -560,13 +575,13 @@ function registeredFarmerAccounts(){
 }
 function deliveryTable(rows) {
   if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
-  return `<table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net kg</th><th>Accepted</th><th>Rejected</th><th>Amount due</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td><strong>${d.receipt}</strong></td><td>${d.farmerName}</td><td>${d.crop}</td><td>${d.net}</td><td>${d.accepted}</td><td>${d.rejected}</td><td>${money(d.amount)}</td><td><span class="status ${statusClass(d.status)}">${d.status}</span></td><td><button class="table-action" data-action="receipt" data-id="${d.id}">Receipt</button></td></tr>`).join("")}</tbody></table>`;
+  return `<table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net kg</th><th>Accepted</th><th>Rejected</th><th>Amount due</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td><strong>${d.receipt}</strong></td><td>${escapeHtml(d.farmerName)}</td><td>${escapeHtml(d.crop)}</td><td>${d.net}</td><td>${d.accepted}</td><td>${d.rejected}</td><td>${money(d.amount)}</td><td><span class="status ${statusClass(d.status)}">${escapeHtml(d.status)}</span></td><td><button class="table-action" data-action="receipt" data-id="${d.id}">Receipt</button>${session.role!=="farmer"&&!d.receiptConfirmed&&d.status==="Awaiting confirmation"?` <button class="table-action" data-action="confirmDelivery" data-id="${d.id}">Confirm received</button>`:""}</td></tr>`).join("")}</tbody></table>`;
 }
 function deliveries() {
   const visible=session.role==="farmer"?db.deliveries.filter(d=>d.farmerId===session.farmerId):db.deliveries;
-  return pageHeader("Produce deliveries","Record weights and confirm produce collections",
-    `<button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
-  `<section class="panel"><div class="panel-header"><h3>Delivery records</h3></div><div class="panel-body"><div class="toolbar"><input id="deliverySearch" placeholder="Search receipt or farmer"><select id="deliveryStatus"><option value="">All statuses</option><option>Confirmed</option><option>Awaiting inspection</option></select></div><div class="table-wrap">${deliveryTable(visible)}</div></div></section>`;
+  return pageHeader(session.role==="farmer"?"My produce deliveries":"Produce deliveries",session.role==="farmer"?"Submit products and track administrator confirmation":"Record weights and confirm produce collections",
+    `<button class="primary-btn" data-action="openModal" data-modal="delivery">${session.role==="farmer"?"+ Submit product delivery":"+ Record delivery"}</button>`)+
+  `<section class="panel"><div class="panel-header"><h3>Delivery records</h3></div><div class="panel-body"><div class="toolbar"><input id="deliverySearch" placeholder="Search receipt or farmer"><select id="deliveryStatus"><option value="">All statuses</option><option>Confirmed</option><option>Awaiting confirmation</option><option>Awaiting inspection</option></select></div><div class="table-wrap">${deliveryTable(visible)}</div></div></section>`;
 }
 function inspections() {
   const pending=db.deliveries.filter(d=>!d.inspected);
@@ -885,12 +900,28 @@ async function deleteAdminFarmer(id){
 }
 function openModal(type,id){
   let title="",body="",footer="";
-  if(type==="farmer"){
+  if(type==="farmerProfile"){
+    const linkedFarmer=db.farmers.find(farmer=>farmer.id===session.farmerId);
+    const previous=(db.farmerSubmissions||[]).find(submission=>submission.userId===session.id);
+    const value=previous||linkedFarmer||{};
+    title="Complete farmer record";
+    body=`<div class="form-grid">
+      <div class="field"><label for="mName">Full name *</label><input id="mName" maxlength="120" value="${escapeHtml(value.name||session.name||"")}" required></div>
+      <div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" value="${escapeHtml(value.phone||"")}" required></div>
+      <div class="field"><label for="mDistrict">District *</label><select id="mDistrict" required></select></div>
+      <div class="field"><label for="mSector">Sector *</label><select id="mSector" required disabled></select></div>
+      <div class="field"><label for="mCell">Cell *</label><select id="mCell" required disabled></select></div>
+      <div class="field"><label for="mVillage">Village *</label><select id="mVillage" required disabled></select></div>
+      <div class="field"><label for="mCrops">Crops grown *</label><input id="mCrops" value="${escapeHtml(value.crops||"")}" placeholder="Irish potatoes, maize" required></div>
+      <div class="field"><label for="mCentre">Preferred collection centre</label><select id="mCentre"><option value="">Select centre</option>${db.centres.map(centre=>`<option ${value.centre===centre.name?"selected":""}>${escapeHtml(centre.name)}</option>`).join("")}</select></div>
+    </div>`;
+  }else if(type==="farmer"){
     title="Register farmer";
     body=`<div class="form-grid"><div class="field"><label for="mName">Farmer name *</label><input id="mName" maxlength="120" required></div><div class="field"><label for="mPhone">Phone number *</label><input id="mPhone" type="tel" autocomplete="tel" required></div><div class="field"><label for="mDistrict">District *</label><select id="mDistrict" required></select></div><div class="field"><label for="mSector">Sector *</label><select id="mSector" required disabled></select></div><div class="field"><label for="mCell">Cell *</label><select id="mCell" required disabled></select></div><div class="field"><label for="mVillage">Village *</label><select id="mVillage" required disabled></select></div><div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre" required>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label for="mCrops">Crops grown</label><input id="mCrops" placeholder="Irish potatoes, maize"></div></div>`;
   }else if(type==="delivery"){
-    title="Record produce delivery";
-    body=`<div class="form-grid"><div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div><div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
+    title=session.role==="farmer"?"Submit product delivery":"Record produce delivery";
+    const farmerField=session.role==="farmer"?"":`<div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div>`;
+    body=`<div class="form-grid">${farmerField}<div class="field"><label>Crop *</label><select id="mCrop"><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option></select></div><div class="field"><label>Variety</label><input id="mVariety" value="Kinigi"></div><div class="field"><label>Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div><div class="field"><label>Gross weight (kg) *</label><input id="mGross" type="number" min="1" value="220"></div><div class="field"><label>Container weight (kg) *</label><input id="mContainer" type="number" min="0" value="20"></div><div class="field"><label>Net weight (kg)</label><input id="mNet" type="number" readonly></div><div class="field"><label>Delivery date</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>`;
   }else if(type==="inspection"){
     title="Record quality inspection";
     body=`<div class="form-grid"><div class="field"><label>Delivery *</label><select id="mDelivery">${db.deliveries.map(d=>`<option value="${d.id}">${d.receipt} - ${d.farmerName}</option>`).join("")}</select></div><div class="field"><label>Quality grade *</label><select id="mGrade"><option>A</option><option>B</option><option>C</option></select></div><div class="field"><label>Accepted weight (kg) *</label><input id="mAccepted" type="number" min="0" value="190"></div><div class="field"><label>Rejected weight (kg) *</label><input id="mRejected" type="number" min="0" value="10"></div><div class="field"><label>Rejection reason</label><textarea id="mReason" placeholder="Required when rejected weight is above zero"></textarea></div><div class="field"><label>Net weight reference (kg)</label><input id="mNetRef" type="number" readonly></div></div>`;
@@ -933,9 +964,9 @@ function openModal(type,id){
       <div class="field"><label>Next visit date</label><input id="mSeedNextVisit" type="date"></div>
       <div class="field"><label>Observations *</label><textarea id="mSeedNotes" maxlength="1000" required placeholder="Crop condition, issues, or support needed"></textarea></div></div>`;
   }
-  footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">Save</button>`;
+  footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">${type==="farmerProfile"?"Submit for administrator":"Save"}</button>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
-  if(type==="farmer")bindLocationCascade(
+  if(type==="farmer"||type==="farmerProfile")bindLocationCascade(
     document.getElementById("mDistrict"),
     document.getElementById("mSector"),
     document.getElementById("mCell"),
@@ -949,16 +980,48 @@ function closeModal(){document.getElementById("modalRoot").innerHTML="";}
 
 function submitModal(type){
   let activityText="";
-  if(type==="farmer"){
+  if(type==="farmerProfile"){
+    if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCrops"].some(id=>!m(id))){
+      return toast("Please complete all required farmer information fields");
+    }
+    db.farmerSubmissions=db.farmerSubmissions||[];
+    const existing=db.farmerSubmissions.find(submission=>submission.userId===session.id);
+    const submission={
+      id:existing?.id||"fs"+Date.now(),
+      userId:session.id,
+      email:session.email,
+      name:m("mName"),
+      phone:m("mPhone"),
+      district:m("mDistrict"),
+      sector:m("mSector"),
+      cell:selectedOptionName(document.getElementById("mCell")),
+      village:selectedOptionName(document.getElementById("mVillage")),
+      crops:m("mCrops"),
+      centre:m("mCentre")||"",
+      status:"Submitted",
+      submittedAt:new Date().toISOString()
+    };
+    if(existing)Object.assign(existing,submission);else db.farmerSubmissions.unshift(submission);
+    db.notifications.unshift({id:"n"+Date.now(),title:"Farmer record submitted",text:`${submission.name} submitted complete registration information`,time:"Just now",type:"info"});
+    activityText=`Farmer record submitted by ${submission.name}`;
+  }else if(type==="farmer"){
     if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCentre"].some(id=>!m(id)))return toast("Please complete all required farmer and location fields");
     const code="F"+String(db.farmers.length+1).padStart(3,"0");
     db.farmers.push({id:"f"+Date.now(),code,name:m("mName"),phone:m("mPhone"),district:m("mDistrict"),sector:m("mSector"),cell:selectedOptionName(document.getElementById("mCell")),village:selectedOptionName(document.getElementById("mVillage")),centre:m("mCentre"),crops:m("mCrops")||"Not recorded",status:"Active"});
   }else if(type==="delivery"){
     const gross=Number(m("mGross")),container=Number(m("mContainer")),net=gross-container;
     if(gross<=0||container<0||net<=0)return toast("Gross weight must exceed container weight");
-    const f=db.farmers.find(x=>x.id===m("mFarmer"));
+    const f=session.role==="farmer"
+      ? db.farmers.find(x=>x.id===session.farmerId)
+      : db.farmers.find(x=>x.id===m("mFarmer"));
+    if(session.role==="farmer"&&!f)return toast("Your account is not linked to a farmer record yet. Complete and submit your profile first.");
     const count=db.deliveries.length+1,receipt="RC-2026-"+String(count).padStart(3,"0");
-    const d={id:"d"+Date.now(),receipt,farmerId:f.id,farmerCode:f.code,farmerName:f.name,crop:m("mCrop"),variety:m("mVariety"),centre:m("mCentre"),gross,container,net,accepted:0,rejected:0,grade:"",price:Number(db.prices.find(p=>p.crop===m("mCrop")&&p.status==="Approved")?.price||0),amount:0,paid:0,status:"Awaiting inspection",date:m("mDate"),inspected:false};
+    const submittedByFarmer=session.role==="farmer";
+    const d={id:"d"+Date.now(),receipt,farmerId:f.id,farmerCode:f.code,farmerName:f.name,crop:m("mCrop"),variety:m("mVariety"),centre:m("mCentre"),gross,container,net,accepted:0,rejected:0,grade:"",price:Number(db.prices.find(p=>p.crop===m("mCrop")&&p.status==="Approved")?.price||0),amount:0,paid:0,status:submittedByFarmer?"Awaiting confirmation":"Awaiting inspection",date:m("mDate"),inspected:false,receiptConfirmed:!submittedByFarmer,submittedBy:submittedByFarmer?session.name:""};
+    if(submittedByFarmer){
+      db.notifications.unshift({id:"n"+Date.now(),title:"Product delivery submitted",text:`${f.name} submitted ${net} kg of ${m("mCrop")}`,time:"Just now",type:"info"});
+      activityText=`${f.name} submitted product delivery ${receipt}`;
+    }
     db.deliveries.unshift(d);
   }else if(type==="inspection"){
     const d=db.deliveries.find(x=>x.id===m("mDelivery")),accepted=Number(m("mAccepted")),rejected=Number(m("mRejected"));
@@ -1022,7 +1085,7 @@ function submitModal(type){
     distribution.followUps.push(visit);
     activityText=`Seed follow-up recorded for ${distribution.reference}`;
   }
-  saveDb();closeModal();addActivity(activityText|| (type==="delivery"?"New produce delivery recorded":`${type[0].toUpperCase()+type.slice(1)} transaction completed`));renderPage(currentPage);toast(type==="seed"?"Seed distribution recorded":type==="seedVisit"?"Follow-up visit recorded":"Transaction saved successfully");
+  saveDb();closeModal();addActivity(activityText|| (type==="delivery"?"New produce delivery recorded":`${type[0].toUpperCase()+type.slice(1)} transaction completed`));renderPage(currentPage);toast(type==="farmerProfile"?"Farmer information submitted to the administrator":type==="delivery"&&session.role==="farmer"?"Product delivery submitted to the administrator":type==="seed"?"Seed distribution recorded":type==="seedVisit"?"Follow-up visit recorded":"Transaction saved successfully");
 }
 function m(id){const el=document.getElementById(id);return el?el.value.trim():null;}
 
@@ -1036,6 +1099,8 @@ function bindActionButtons(root,page){
     if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
     if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
     if(a==="deleteAdminFarmer")deleteAdminFarmer(el.dataset.id);
+    if(a==="approveFarmerSubmission")approveFarmerSubmission(el.dataset.id);
+    if(a==="confirmDelivery")confirmDelivery(el.dataset.id);
     if(a==="approveOrder")approveOrder(el.dataset.id);
     if(a==="rejectOrder")rejectOrder(el.dataset.id);
     if(a==="receipt")showReceipt(el.dataset.id);
@@ -1053,12 +1118,15 @@ function bindPageActions(page){
     document.getElementById("farmerSearch").oninput=filterFarmers;
   }
   if(document.getElementById("deliverySearch")){
-    document.getElementById("deliverySearch").oninput=()=>{
+    const filterDeliveries=()=>{
       const q=document.getElementById("deliverySearch").value.toLowerCase();
+      const status=document.getElementById("deliveryStatus")?.value||"";
       document.querySelectorAll("#pageContent tbody tr").forEach(row=>{
-        row.style.display=row.textContent.toLowerCase().includes(q)?"":"none";
+        row.style.display=row.textContent.toLowerCase().includes(q)&&(!status||row.textContent.includes(status))?"":"none";
       });
     };
+    document.getElementById("deliverySearch").oninput=filterDeliveries;
+    if(document.getElementById("deliveryStatus"))document.getElementById("deliveryStatus").onchange=filterDeliveries;
   }
   if((page==="users"||page==="farmers")&&session.role==="admin")loadAdminAccounts();
   const adminSearch=document.getElementById("adminAccountSearch");
@@ -1072,6 +1140,28 @@ function filterFarmers(){
   document.querySelectorAll("#pageContent tbody tr").forEach(row=>{
     row.style.display=row.textContent.toLowerCase().includes(q)?"":"none";
   });
+}
+function approveFarmerSubmission(id){
+  const submission=(db.farmerSubmissions||[]).find(item=>item.id===id);
+  if(!submission||submission.status!=="Submitted")return;
+  let farmer=db.farmers.find(item=>item.name.toLowerCase()===submission.name.toLowerCase());
+  if(farmer){
+    Object.assign(farmer,{phone:submission.phone,district:submission.district,sector:submission.sector,cell:submission.cell,village:submission.village,centre:submission.centre||farmer.centre,crops:submission.crops,status:"Active"});
+  }else{
+    farmer={id:"f"+Date.now(),code:"F"+String(db.farmers.length+1).padStart(3,"0"),name:submission.name,phone:submission.phone,district:submission.district,sector:submission.sector,cell:submission.cell,village:submission.village,centre:submission.centre||db.centres[0]?.name||"Not assigned",crops:submission.crops,status:"Active"};
+    db.farmers.push(farmer);
+  }
+  submission.status="Confirmed";
+  db.notifications.unshift({id:"n"+Date.now(),title:"Farmer record confirmed",text:`${submission.name}'s information was approved`,time:"Just now",type:"info"});
+  saveDb();addActivity(`Confirmed farmer record for ${submission.name}`);renderPage("farmers");toast("Farmer record approved");
+}
+function confirmDelivery(id){
+  const delivery=db.deliveries.find(item=>item.id===id);
+  if(!delivery||delivery.receiptConfirmed)return;
+  delivery.receiptConfirmed=true;
+  delivery.status="Awaiting inspection";
+  db.notifications.unshift({id:"n"+Date.now(),title:"Product delivery received",text:`${delivery.receipt} was confirmed by ${session.name}`,time:"Just now",type:"info"});
+  saveDb();addActivity(`Confirmed receipt of ${delivery.net} kg for ${delivery.farmerName}`);renderPage(currentPage);toast("Product delivery confirmed");
 }
 function approveOrder(id){
   const o=db.orders.find(x=>x.id===id);
