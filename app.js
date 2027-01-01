@@ -646,11 +646,12 @@ function dashboard() {
     ${metric("Products to confirm",sharedDeliveryRequests.filter(request=>request.status==="awaiting_confirmation").length,"&#9878;","Marked as sent by farmers")}`;
   }
   const adminNotice=session.role==="admin"
-    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">New farmer registrations are listed under Farmer management. Review storage requests, verify payment before approval, and confirm products received from the Deliveries page.</p></div></section>`
+    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Review new farmer accounts and submitted storage payments below. Verify each payment before approving its request.</p><div class="header-actions"><button class="secondary-btn" data-action="navigatePage" data-page="farmers">Farmer management</button><button class="secondary-btn" data-action="navigatePage" data-page="deliveries">Review payments</button></div></div></section>`
     : "";
+  const registrations=session.role==="admin"?onlineFarmerRegistrationsPanel():"";
   return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
-  adminNotice+`<div class="cards-grid">${cards}</div>`+systemInformation()+`
+  adminNotice+registrations+`<div class="cards-grid">${cards}</div>`+systemInformation()+`
   <div class="dashboard-grid">
     <section class="panel"><div class="panel-header"><div><h3>Collection trends</h3><p>Monthly accepted produce</p></div></div><div class="panel-body">
       <div class="chart-bars">${[42,68,54,82,76,93].map((h,i)=>`<div class="bar-group"><div class="bar" style="height:${h}%"></div><div class="bar light" style="height:${Math.max(20,h-18)}%"></div><span class="bar-label">${["Jul","Aug","Sep","Oct","Nov","Dec"][i]}</span></div>`).join("")}</div>
@@ -707,7 +708,7 @@ function buyerDashboard() {
 function farmers() {
   const submissions=db.farmerSubmissions||[];
   const pendingSubmissions=submissions.filter(submission=>submission.status==="Submitted");
-  const onlineRegistrations=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Online farmer registrations</h3><p>New farmer accounts appear here as soon as they register, even before they request product storage.</p></div><button class="secondary-btn" data-action="refreshRegisteredFarmers">Refresh</button></div><div class="panel-body"><div id="registeredFarmerFeedback" class="muted" role="status" aria-live="polite">Loading registered farmers...</div><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Email</th><th>Phone</th><th>Location</th><th>Email verified</th><th>Registered</th></tr></thead><tbody id="registeredFarmerRows"></tbody></table></div></div></section>`:"";
+  const onlineRegistrations=session.role==="admin"?onlineFarmerRegistrationsPanel():"";
   const submissionPanel=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Farmer record submissions</h3><p>Information submitted by newly registered farmers.</p></div><span class="status orange">${pendingSubmissions.length} waiting</span></div>
     <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${submissions.length?submissions.map(submission=>`<tr><td><strong>${escapeHtml(submission.name)}</strong></td><td>${escapeHtml(submission.phone)}</td><td>${escapeHtml(submission.district)}</td><td>${escapeHtml(submission.sector)}</td><td>${escapeHtml(submission.cell)}</td><td>${escapeHtml(submission.village)}</td><td>${escapeHtml(submission.crops)}</td><td><span class="status ${statusClass(submission.status)}">${escapeHtml(submission.status)}</span></td><td>${submission.status==="Submitted"?`<button class="table-action" data-action="approveFarmerSubmission" data-id="${escapeHtml(submission.id)}">Approve</button>`:""}</td></tr>`).join(""):`<tr><td colspan="9">No farmer record submissions yet.</td></tr>`}</tbody></table></div></div></section>`
     : "";
@@ -721,6 +722,9 @@ function farmers() {
 function deliveryTable(rows) {
   if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
   return `<table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net kg</th><th>Accepted</th><th>Rejected</th><th>Amount due</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td><strong>${d.receipt}</strong></td><td>${escapeHtml(d.farmerName)}</td><td>${escapeHtml(d.crop)}</td><td>${d.net}</td><td>${d.accepted}</td><td>${d.rejected}</td><td>${money(d.amount)}</td><td><span class="status ${statusClass(d.status)}">${escapeHtml(d.status)}</span></td><td><button class="table-action" data-action="receipt" data-id="${d.id}">Receipt</button>${session.role==="admin"&&!d.receiptConfirmed&&d.status==="Awaiting confirmation"?` <button class="table-action" data-action="confirmDelivery" data-id="${d.id}">Confirm received</button>`:""}</td></tr>`).join("")}</tbody></table>`;
+}
+function onlineFarmerRegistrationsPanel() {
+  return `<section class="panel"><div class="panel-header"><div><h3>Online farmer registrations</h3><p>New farmer accounts appear here as soon as they register, even before they request product storage.</p></div><button class="secondary-btn" data-action="refreshRegisteredFarmers">Refresh</button></div><div class="panel-body"><div id="registeredFarmerFeedback" class="muted" role="status" aria-live="polite">Loading registered farmers...</div><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Email</th><th>Phone</th><th>Location</th><th>Email verified</th><th>Registered</th></tr></thead><tbody id="registeredFarmerRows"></tbody></table></div></div></section>`;
 }
 function farmerSubmissionForSession(){
   return (db.farmerSubmissions||[]).find(submission=>submission.userId===session.id);
@@ -1435,6 +1439,10 @@ function bindActionButtons(root,page){
   root.querySelectorAll("[data-action]").forEach(el=>el.onclick=e=>{
     const a=el.dataset.action;
     if(a==="openModal")openModal(el.dataset.modal,el.dataset.id);
+    if(a==="navigatePage"){
+      renderPage(el.dataset.page);
+      document.getElementById("sidebar").classList.remove("open");
+    }
     if(a==="closeModal")closeModal();
     if(a==="submitModal")submitModal(el.dataset.type);
     if(a==="refreshAdminAccounts")loadAdminAccounts();
@@ -1479,7 +1487,7 @@ function bindPageActions(page){
     if(document.getElementById("deliveryStatus"))document.getElementById("deliveryStatus").onchange=filterDeliveries;
   }
   if(page==="users"&&session.role==="admin")loadAdminAccounts();
-  if(page==="farmers"&&session.role==="admin")loadRegisteredFarmerAccounts();
+  if(["dashboard","farmers"].includes(page)&&session.role==="admin")loadRegisteredFarmerAccounts();
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
   const adminRoleFilter=document.getElementById("adminAccountRole");
