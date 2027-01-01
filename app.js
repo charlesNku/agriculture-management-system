@@ -837,10 +837,13 @@ function seedFollowUpPage(ownOnly){
     </section>`;
 }
 function payments() {
-  const visible=session.role==="farmer"?db.deliveries.filter(isCurrentFarmerDelivery):db.deliveries;
-  return pageHeader("Farmer payments","Record payments and track outstanding balances",
-    `<button class="primary-btn" data-action="openModal" data-modal="payment">+ Record payment</button>`)+
-  `<section class="panel"><div class="panel-header"><h3>Delivery balances</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Receipt</th><th>Amount due</th><th>Paid</th><th>Outstanding</th><th>Status</th><th></th></tr></thead><tbody>${visible.map(d=>{const out=d.amount-d.paid,status=out<=0?"Fully paid":d.paid>0?"Partially paid":"Unpaid";return `<tr><td>${d.farmerName}</td><td>${d.receipt}</td><td>${money(d.amount)}</td><td>${money(d.paid)}</td><td><strong>${money(out)}</strong></td><td><span class="status ${statusClass(status)}">${status}</span></td><td><button class="table-action" data-action="statement" data-id="${d.id}">Statement</button></td></tr>`}).join("")}</tbody></table></div></div></section>`;
+  const isFarmer=session.role==="farmer";
+  const visible=isFarmer?db.deliveries.filter(isCurrentFarmerDelivery):db.deliveries;
+  const actions=isFarmer?"":`<button class="primary-btn" data-action="openModal" data-modal="payment">+ Record payment</button>`;
+  const storagePaymentPanel=isFarmer?`<section class="panel"><div class="panel-header"><div><h3>My storage fee payments</h3><p>Payment information and verification status for your own storage requests.</p></div></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Product</th><th>Collection centre</th><th>Quantity</th><th>Storage fee</th><th>Method</th><th>Reference</th><th>Payment status</th></tr></thead><tbody>${sharedDeliveryRequests.length?sharedDeliveryRequests.map(request=>`<tr><td>${escapeHtml(request.crop)}</td><td>${escapeHtml(request.collection_centre)}</td><td>${Number(request.net_weight_kg).toLocaleString()} kg</td><td>${money(request.storage_fee_amount)}</td><td>${escapeHtml(request.payment_method||"—")}</td><td>${escapeHtml(request.payment_reference||"—")}</td><td><span class="status ${request.payment_status==="verified"?"green":request.payment_status==="rejected"?"red":"orange"}">${escapeHtml(deliveryPaymentStatus(request))}</span></td></tr>`).join(""):`<tr><td colspan="7">No storage payment records yet.</td></tr>`}</tbody></table></div></div></section>`:"";
+  return pageHeader(isFarmer?"My payments":"Farmer payments",isFarmer?"View your storage-fee payment status and your own delivery balances":"Record payments and track outstanding balances",actions)+
+  (isFarmer?sharedDataNotice()+storagePaymentPanel:"")+
+  `<section class="panel"><div class="panel-header"><h3>Delivery balances</h3></div><div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Receipt</th><th>Amount due</th><th>Paid</th><th>Outstanding</th><th>Status</th><th></th></tr></thead><tbody>${visible.length?visible.map(d=>{const out=d.amount-d.paid,status=out<=0?"Fully paid":d.paid>0?"Partially paid":"Unpaid";return `<tr><td>${escapeHtml(d.farmerName)}</td><td>${escapeHtml(d.receipt)}</td><td>${money(d.amount)}</td><td>${money(d.paid)}</td><td><strong>${money(out)}</strong></td><td><span class="status ${statusClass(status)}">${escapeHtml(status)}</span></td><td><button class="table-action" data-action="statement" data-id="${escapeHtml(d.id)}">Statement</button></td></tr>`}).join(""):`<tr><td colspan="7">${isFarmer?"No delivery balances are linked to your account yet.":"No delivery balances found."}</td></tr>`}</tbody></table></div></div></section>`;
 }
 function mypayments(){return payments();}
 function mydeliveries(){return deliveries();}
@@ -1075,6 +1078,7 @@ async function deleteAdminFarmer(id){
   }
 }
 function openModal(type,id){
+  if(type==="payment"&&session.role==="farmer")return toast("Farmer payment history is read-only. Use My Deliveries to submit a storage request.");
   let title="",body="",footer="";
   if(type==="farmerProfile"){
     const linkedFarmer=db.farmers.find(farmer=>farmer.id===session.farmerId);
@@ -1312,6 +1316,7 @@ async function confirmSharedDelivery(id) {
 function submitModal(type){
   if(type==="delivery"&&session.role==="farmer")return submitSharedDeliveryRequest();
   if(type==="storagePayment")return submitSharedDeliveryPayment();
+  if(type==="payment"&&session.role==="farmer")return toast("Farmers cannot record cooperative payments.");
   let activityText="";
   if(type==="farmerProfile"){
     if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCrops"].some(id=>!m(id))){
