@@ -506,9 +506,6 @@ function startApp() {
     }
     sharedRefreshErrorNotified=false;
     renderNav();
-    if(currentPage==="farmers"&&session.role==="admin"){
-      loadOnlineRegistrations(true);
-    }
     if(!document.querySelector("#modalRoot .modal")&&["dashboard","deliveries"].includes(currentPage)){
       renderPage(currentPage);
     }
@@ -708,13 +705,12 @@ function buyerDashboard() {
 function farmers() {
   const submissions=db.farmerSubmissions||[];
   const pendingSubmissions=submissions.filter(submission=>submission.status==="Submitted");
-  const onlineRegistrations=session.role==="admin"?onlineRegistrationsPanel(true):"";
   const submissionPanel=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Farmer record submissions</h3><p>Information submitted by newly registered farmers.</p></div><span class="status orange">${pendingSubmissions.length} waiting</span></div>
     <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${submissions.length?submissions.map(submission=>`<tr><td><strong>${escapeHtml(submission.name)}</strong></td><td>${escapeHtml(submission.phone)}</td><td>${escapeHtml(submission.district)}</td><td>${escapeHtml(submission.sector)}</td><td>${escapeHtml(submission.cell)}</td><td>${escapeHtml(submission.village)}</td><td>${escapeHtml(submission.crops)}</td><td><span class="status ${statusClass(submission.status)}">${escapeHtml(submission.status)}</span></td><td>${submission.status==="Submitted"?`<button class="table-action" data-action="approveFarmerSubmission" data-id="${escapeHtml(submission.id)}">Approve</button>`:""}</td></tr>`).join(""):`<tr><td colspan="9">No farmer record submissions yet.</td></tr>`}</tbody></table></div></div></section>`
     : "";
   return pageHeader("Farmer management","Register and manage cooperative farmers",
     `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
-  onlineRegistrations+submissionPanel+
+  submissionPanel+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
   <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th>Actions</th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button>${session.role==="admin"?` <button class="table-action danger-action" data-action="deleteFarmerProfile" data-id="${escapeHtml(f.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table></div></div></section>`;
@@ -1497,7 +1493,7 @@ function bindPageActions(page){
     if(document.getElementById("deliveryStatus"))document.getElementById("deliveryStatus").onchange=filterDeliveries;
   }
   if(page==="users"&&session.role==="admin")loadAdminAccounts();
-  if(["dashboard","farmers"].includes(page)&&session.role==="admin")loadOnlineRegistrations(page==="farmers");
+  if(page==="dashboard"&&session.role==="admin")loadOnlineRegistrations();
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
   const adminRoleFilter=document.getElementById("adminAccountRole");
