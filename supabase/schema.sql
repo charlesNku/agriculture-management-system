@@ -156,6 +156,10 @@ alter table public.farmer_delivery_requests
 alter table public.farmer_delivery_requests
   drop constraint if exists farmer_delivery_requests_approval_check;
 
+-- Normalize legacy rows without invoking user-facing workflow checks or notifications.
+drop trigger if exists handle_farmer_delivery_request_update on public.farmer_delivery_requests;
+drop trigger if exists notify_farmer_delivery_request_update on public.farmer_delivery_requests;
+
 update public.farmer_delivery_requests
 set status = case
       when status in ('awaiting_payment', 'payment_submitted') then 'awaiting_approval'
@@ -343,6 +347,15 @@ begin
     insert into public.profiles (user_id, role)
     values (new.id, assigned_role)
     on conflict (user_id) do update set role = excluded.role;
+    if tg_op = 'INSERT' and assigned_role = 'farmer' then
+      insert into public.notifications (user_id, title, body, type)
+      select user_id, 'New farmer registration',
+        coalesce(new.raw_user_meta_data ->> 'full_name', new.email) ||
+          ' registered as a farmer.',
+        'info'
+      from public.profiles
+      where role = 'admin';
+    end if;
   end if;
   return new;
 end;
@@ -427,14 +440,41 @@ set search_path = public, pg_temp
 as $$
 begin
   if public.current_user_has_role(array['farmer']) then
-    if old.farmer_user_id <> auth.uid()
-       or old.status <> 'approved_awaiting_delivery'
-       or new.status <> 'awaiting_confirmation'
-       or (to_jsonb(new) - 'status') is distinct from (to_jsonb(old) - 'status') then
-      raise exception 'Only an approved request can be marked as sent by its farmer';
+    if old.farmer_user_id <> auth.uid() then
+      raise exception 'Farmers can only update their own storage requests';
+    elsif old.status = 'awaiting_approval'
+       and new.status = old.status
+       and old.payment_status in ('unpaid', 'rejected')
+       and new.payment_status = 'submitted'
+       and new.payment_method is not null
+       and new.payment_reference is not null
+       and (to_jsonb(new) - array['payment_status', 'payment_method', 'payment_reference']) is not distinct from
+           (to_jsonb(old) - array['payment_status', 'payment_method', 'payment_reference']) then
+      new.payment_verified_by := null;
+      new.payment_verified_at := null;
+    elsif old.status = 'approved_awaiting_delivery'
+       and new.status = 'awaiting_confirmation'
+       and (to_jsonb(new) - 'status') is not distinct from (to_jsonb(old) - 'status') then
+      return new;
+    else
+      raise exception 'Farmers can submit payment details or mark an approved product as sent';
     end if;
   elsif public.current_user_has_role(array['admin']) then
     if old.status = 'awaiting_approval'
+       and new.status = old.status
+       and old.payment_status = 'submitted'
+       and new.payment_status in ('verified', 'rejected')
+       and (to_jsonb(new) - array['payment_status', 'payment_verified_by', 'payment_verified_at']) is not distinct from
+           (to_jsonb(old) - array['payment_status', 'payment_verified_by', 'payment_verified_at']) then
+      if new.payment_status = 'verified' then
+        new.payment_verified_by := auth.uid();
+        new.payment_verified_at := now();
+      else
+        new.payment_verified_by := null;
+        new.payment_verified_at := null;
+      end if;
+    elsif old.status = 'awaiting_approval'
+       and old.payment_status = 'verified'
        and new.status = 'approved_awaiting_delivery'
        and (to_jsonb(new) - array['status', 'approved_by', 'approved_at']) is not distinct from
            (to_jsonb(old) - array['status', 'approved_by', 'approved_at']) then
@@ -447,7 +487,7 @@ begin
       new.confirmed_by := auth.uid();
       new.confirmed_at := now();
     else
-      raise exception 'Only pending requests can be approved and only sent products can be confirmed';
+      raise exception 'Payment must be verified before approval; only sent products can be confirmed';
     end if;
   else
     raise exception 'This account cannot update delivery requests';
@@ -463,6 +503,30 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
+  if new.payment_status = 'submitted' and old.payment_status is distinct from new.payment_status then
+    insert into public.notifications (user_id, title, body, type)
+    select user_id, 'Storage payment submitted',
+      new.farmer_name || ' submitted payment details for ' || new.crop ||
+        ' (' || new.net_weight_kg::text || ' kg). Verify the payment before approval.',
+      'info'
+    from public.profiles
+    where role = 'admin';
+  end if;
+
+  if new.payment_status = 'verified' and old.payment_status is distinct from new.payment_status then
+    insert into public.notifications (user_id, title, body, type)
+    values (new.farmer_user_id, 'Storage payment verified',
+      'Your storage payment for ' || new.crop || ' was verified. The administrator can now approve your request.',
+      'info');
+  end if;
+
+  if new.payment_status = 'rejected' and old.payment_status is distinct from new.payment_status then
+    insert into public.notifications (user_id, title, body, type)
+    values (new.farmer_user_id, 'Storage payment needs attention',
+      'Your storage payment for ' || new.crop || ' was not verified. Review the reference and submit payment details again.',
+      'warning');
+  end if;
+
   if new.status = 'approved_awaiting_delivery' and old.status is distinct from new.status then
     insert into public.notifications (user_id, title, body, type)
     values (
@@ -586,6 +650,21 @@ with check (
 );
 
 drop policy if exists farmer_delivery_requests_farmer_payment on public.farmer_delivery_requests;
+create policy farmer_delivery_requests_farmer_payment
+on public.farmer_delivery_requests for update to authenticated
+using (
+  farmer_user_id = auth.uid()
+  and public.current_user_has_role(array['farmer'])
+  and status = 'awaiting_approval'
+  and payment_status in ('unpaid', 'rejected')
+)
+with check (
+  farmer_user_id = auth.uid()
+  and public.current_user_has_role(array['farmer'])
+  and status = 'awaiting_approval'
+  and payment_status = 'submitted'
+);
+
 drop policy if exists farmer_delivery_requests_farmer_send on public.farmer_delivery_requests;
 create policy farmer_delivery_requests_farmer_send
 on public.farmer_delivery_requests for update to authenticated
@@ -621,7 +700,9 @@ grant insert (
   crop, variety, collection_centre, gross_weight_kg,
   container_weight_kg, delivery_date
 ) on public.farmer_delivery_requests to authenticated;
-grant update (status) on public.farmer_delivery_requests to authenticated;
+grant update (
+  status, payment_method, payment_reference, payment_status
+) on public.farmer_delivery_requests to authenticated;
 
 revoke all on public.notifications from anon, authenticated;
 grant select on public.notifications to authenticated;

@@ -506,6 +506,9 @@ function startApp() {
     }
     sharedRefreshErrorNotified=false;
     renderNav();
+    if(currentPage==="farmers"&&session.role==="admin"){
+      loadRegisteredFarmerAccounts();
+    }
     if(!document.querySelector("#modalRoot .modal")&&["dashboard","deliveries"].includes(currentPage)){
       renderPage(currentPage);
     }
@@ -541,11 +544,20 @@ function sharedDataNotice() {
     : "";
 }
 function deliveryRequestStatus(request) {
+  if(request.status==="awaiting_approval"&&request.payment_status!=="submitted"&&request.payment_status!=="verified")return "Awaiting storage payment";
   if(request.status==="awaiting_approval")return "Awaiting administrator approval";
   if(request.status==="approved_awaiting_delivery")return "Approved — awaiting product";
   if(request.status==="awaiting_confirmation")return "Waiting for product confirmation";
   if(request.status==="confirmed")return "Confirmed";
   return request.status;
+}
+function deliveryPaymentStatus(request) {
+  return {
+    unpaid:"Not submitted",
+    submitted:"Awaiting verification",
+    verified:"Verified",
+    rejected:"Rejected — resubmit"
+  }[request.payment_status]||request.payment_status;
 }
 function sharedDeliveryRequestsPanel(requests,title="Product delivery history") {
   if(!requests.length){
@@ -553,36 +565,45 @@ function sharedDeliveryRequestsPanel(requests,title="Product delivery history") 
   }
   const isStaff=session.role==="admin";
   const header=isStaff
-    ?`<th>Farmer</th><th>Product</th><th>Variety</th><th>Quantity</th><th>Storage fee</th><th>Requested date</th><th>Status</th><th>Actions</th>`
-    :`<th>Product</th><th>Variety</th><th>Collection centre</th><th>Planned date</th><th>Quantity</th><th>Storage fee</th><th>Status</th><th>Actions</th>`;
+    ?`<th>Farmer</th><th>Product</th><th>Variety</th><th>Quantity</th><th>Storage fee</th><th>Payment</th><th>Requested date</th><th>Status</th><th>Actions</th>`
+    :`<th>Product</th><th>Variety</th><th>Collection centre</th><th>Planned date</th><th>Quantity</th><th>Storage fee</th><th>Payment</th><th>Status</th><th>Actions</th>`;
   const rows=requests.map(request=>{
     const status=deliveryRequestStatus(request);
     const statusClassName=request.status==="confirmed"?"green":request.status==="approved_awaiting_delivery"?"blue":"orange";
     let actions="";
-    if(session.role==="farmer"&&request.status==="approved_awaiting_delivery"){
+    if(session.role==="farmer"&&request.status==="awaiting_approval"&&["unpaid","rejected"].includes(request.payment_status)){
+      actions=`<button class="table-action" data-action="submitSharedDeliveryPayment" data-id="${escapeHtml(request.id)}">Submit payment details</button>`;
+    }else if(session.role==="farmer"&&request.status==="awaiting_approval"&&request.payment_status==="submitted"){
+      actions='<span class="muted">Waiting for payment verification</span>';
+    }else if(session.role==="farmer"&&request.status==="approved_awaiting_delivery"){
       actions=`<button class="table-action" data-action="markSharedProductSent" data-id="${escapeHtml(request.id)}">Mark product sent</button>`;
-    }else if(session.role==="admin"&&request.status==="awaiting_approval"){
+    }else if(session.role==="admin"&&request.status==="awaiting_approval"&&request.payment_status==="submitted"){
+      actions=`<button class="table-action" data-action="verifySharedDeliveryPayment" data-id="${escapeHtml(request.id)}">Verify payment</button> <button class="table-action danger-action" data-action="rejectSharedDeliveryPayment" data-id="${escapeHtml(request.id)}">Reject payment</button>`;
+    }else if(session.role==="admin"&&request.status==="awaiting_approval"&&request.payment_status==="verified"){
       actions=`<button class="table-action" data-action="approveSharedDelivery" data-id="${escapeHtml(request.id)}">Approve request</button>`;
     }else if(session.role==="admin"&&request.status==="awaiting_confirmation"){
       actions=`<button class="table-action" data-action="confirmSharedDelivery" data-id="${escapeHtml(request.id)}">Confirm product received</button>`;
     }else{
       actions=request.status==="approved_awaiting_delivery"&&isStaff
         ?'<span class="muted">Waiting for farmer</span>'
+        :request.status==="awaiting_approval"&&isStaff
+          ?'<span class="muted">Waiting for farmer payment</span>'
         :'<span class="muted">—</span>';
     }
+    const paymentCell=`<td><span class="status ${request.payment_status==="verified"?"green":request.payment_status==="rejected"?"red":"orange"}">${escapeHtml(deliveryPaymentStatus(request))}</span>${isStaff&&request.payment_reference?`<small class="table-subtext">${escapeHtml(request.payment_method)} · ${escapeHtml(request.payment_reference)}</small>`:""}</td>`;
     const details=isStaff
       ?`<td><strong>${escapeHtml(request.farmer_name)}</strong><small class="table-subtext">${escapeHtml(request.farmer_email)}</small></td>
         <td>${escapeHtml(request.crop)}</td><td>${escapeHtml(request.variety)}</td><td>${Number(request.net_weight_kg).toLocaleString()} kg</td>
-        <td>${money(request.storage_fee_amount)}</td><td>${new Date(request.created_at).toLocaleDateString()}</td>`
+        <td>${money(request.storage_fee_amount)}</td>${paymentCell}<td>${new Date(request.created_at).toLocaleDateString()}</td>`
       :`<td><strong>${escapeHtml(request.crop)}</strong></td><td>${escapeHtml(request.variety)}</td>
         <td>${escapeHtml(request.collection_centre)}</td><td>${escapeHtml(request.delivery_date)}</td>
-        <td>${Number(request.net_weight_kg).toLocaleString()} kg</td><td>${money(request.storage_fee_amount)}</td>`;
+        <td>${Number(request.net_weight_kg).toLocaleString()} kg</td><td>${money(request.storage_fee_amount)}</td>${paymentCell}`;
     return `<tr>${details}<td><span class="status ${statusClassName}">${escapeHtml(status)}</span></td><td>${actions}</td></tr>`;
   }).join("");
   return `<section class="panel"><div class="panel-header"><div><h3>${title}</h3><p>${isStaff?"Approve new requests and confirm products when they arrive.":"Review every request, estimated fee, and confirmation status."}</p></div></div><div class="panel-body"><div class="table-wrap"><table><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
 }
 function farmerDeliveryWorkflow() {
-  return `<section class="panel"><div class="panel-header"><div><h3>How storage requests work</h3><p>Storage is charged at ${money(STORAGE_FEE_PER_KG)} per kilogram.</p></div><span class="status green">${money(STORAGE_FEE_PER_KG)} / kg</span></div><div class="panel-body"><div class="delivery-steps"><div><span>1</span><strong>Request storage</strong><small>Choose your product, collection centre, planned date, and quantity.</small></div><div><span>2</span><strong>Wait for approval</strong><small>An administrator reviews your request and sends you an update.</small></div><div><span>3</span><strong>Send your product</strong><small>After approval, mark it sent. The administrator confirms when it arrives.</small></div></div><p class="muted delivery-payment-note">The storage fee shown is an estimate based on the requested kilograms.</p></div></section>`;
+  return `<section class="panel"><div class="panel-header"><div><h3>How storage requests work</h3><p>Storage is charged at ${money(STORAGE_FEE_PER_KG)} per kilogram.</p></div><span class="status green">${money(STORAGE_FEE_PER_KG)} / kg</span></div><div class="panel-body"><div class="delivery-steps"><div><span>1</span><strong>Request storage</strong><small>Choose your product, collection centre, planned date, and quantity.</small></div><div><span>2</span><strong>Pay and submit proof</strong><small>Enter your payment method and transaction or receipt reference.</small></div><div><span>3</span><strong>Wait for approval</strong><small>An administrator verifies payment before approving delivery.</small></div><div><span>4</span><strong>Send and confirm</strong><small>Mark the product sent after approval; the administrator confirms receipt.</small></div></div><p class="muted delivery-payment-note">The fee is calculated from the requested kilograms. Payment is verified by an administrator; this form does not process payments.</p></div></section>`;
 }
 function systemInformation() {
   return `<section class="panel"><div class="panel-header"><h3>Information for this system</h3></div><div class="panel-body"><p>AgriCollect helps cooperatives manage farmer registration, produce collection, seed distribution, and field follow-up visits.</p></div></section>`;
@@ -620,11 +641,12 @@ function dashboard() {
   ${metric("Upcoming collections",db.schedules.filter(s=>s.status==="Scheduled").length,"&#9716;", "Next 7 days")}
   ${metric("Seed follow-ups due",seedFollowUpsDue,"&#127806;","Field visits needed")}`;
   if(session.role==="admin"){
-    cards+=`${metric("Requests awaiting approval",sharedDeliveryRequests.filter(request=>request.status==="awaiting_approval").length,"&#9716;","Farmer storage requests")}
+    cards+=`${metric("New storage requests",sharedDeliveryRequests.filter(request=>request.status==="awaiting_approval").length,"&#9716;","Payment and approval review")}
+    ${metric("Payments to verify",sharedDeliveryRequests.filter(request=>request.payment_status==="submitted").length,"&#36;","Farmer storage fees")}
     ${metric("Products to confirm",sharedDeliveryRequests.filter(request=>request.status==="awaiting_confirmation").length,"&#9878;","Marked as sent by farmers")}`;
   }
   const adminNotice=session.role==="admin"
-    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Review farmer storage requests, approve delivery, and confirm products received from the Deliveries page.</p></div></section>`
+    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">New farmer registrations are listed under Farmer management. Review storage requests, verify payment before approval, and confirm products received from the Deliveries page.</p></div></section>`
     : "";
   return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
@@ -685,12 +707,13 @@ function buyerDashboard() {
 function farmers() {
   const submissions=db.farmerSubmissions||[];
   const pendingSubmissions=submissions.filter(submission=>submission.status==="Submitted");
+  const onlineRegistrations=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Online farmer registrations</h3><p>New farmer accounts appear here as soon as they register, even before they request product storage.</p></div><button class="secondary-btn" data-action="refreshRegisteredFarmers">Refresh</button></div><div class="panel-body"><div id="registeredFarmerFeedback" class="muted" role="status" aria-live="polite">Loading registered farmers...</div><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Email</th><th>Phone</th><th>Location</th><th>Email verified</th><th>Registered</th></tr></thead><tbody id="registeredFarmerRows"></tbody></table></div></div></section>`:"";
   const submissionPanel=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Farmer record submissions</h3><p>Information submitted by newly registered farmers.</p></div><span class="status orange">${pendingSubmissions.length} waiting</span></div>
     <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${submissions.length?submissions.map(submission=>`<tr><td><strong>${escapeHtml(submission.name)}</strong></td><td>${escapeHtml(submission.phone)}</td><td>${escapeHtml(submission.district)}</td><td>${escapeHtml(submission.sector)}</td><td>${escapeHtml(submission.cell)}</td><td>${escapeHtml(submission.village)}</td><td>${escapeHtml(submission.crops)}</td><td><span class="status ${statusClass(submission.status)}">${escapeHtml(submission.status)}</span></td><td>${submission.status==="Submitted"?`<button class="table-action" data-action="approveFarmerSubmission" data-id="${escapeHtml(submission.id)}">Approve</button>`:""}</td></tr>`).join(""):`<tr><td colspan="9">No farmer record submissions yet.</td></tr>`}</tbody></table></div></div></section>`
     : "";
   return pageHeader("Farmer management","Register and manage cooperative farmers",
     `<button class="primary-btn" data-action="openModal" data-modal="farmer">+ Add farmer</button>`)+
-  submissionPanel+
+  onlineRegistrations+submissionPanel+
   `<section class="panel"><div class="panel-header"><h3>Registered farmers</h3><span class="status green">${db.farmers.length} active</span></div>
   <div class="panel-body"><div class="toolbar"><input id="farmerSearch" placeholder="Search farmer or ID"><select id="centreFilter"><option value="">All collection centres</option>${db.centres.map(c=>`<option>${c.name}</option>`).join("")}</select></div>
   <div class="table-wrap"><table><thead><tr><th>Farmer ID</th><th>Name</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Collection centre</th><th>Crops</th><th>Status</th><th>Actions</th></tr></thead><tbody>${db.farmers.map(f=>`<tr><td><strong>${escapeHtml(f.code)}</strong></td><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.phone)}</td><td>${escapeHtml(f.district)}</td><td>${escapeHtml(f.sector)}</td><td>${escapeHtml(f.cell||"Not recorded")}</td><td>${escapeHtml(f.village)}</td><td>${escapeHtml(f.centre)}</td><td>${escapeHtml(f.crops)}</td><td><span class="status green">${escapeHtml(f.status)}</span></td><td><button class="table-action" data-action="farmerHistory" data-id="${escapeHtml(f.id)}">View</button>${session.role==="admin"?` <button class="table-action danger-action" data-action="deleteFarmerProfile" data-id="${escapeHtml(f.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table></div></div></section>`;
@@ -743,6 +766,26 @@ function stock() {
   ${metric("Previously shipped",db.batches.reduce((a,b)=>a+(b.dispatched||0),0)+" kg","&#128666;","Historical stock total")}
   ${metric("Produce losses",db.losses.reduce((a,l)=>a+l.quantity,0)+" kg","&#9888;","Recorded losses")}</div>
   <section class="panel"><div class="panel-header"><h3>Produce batches</h3></div><div class="panel-body"><div class="table-wrap">${stockTable(db.batches)}</div></div></section>`;
+}
+async function loadRegisteredFarmerAccounts() {
+  const feedback=document.getElementById("registeredFarmerFeedback");
+  const rows=document.getElementById("registeredFarmerRows");
+  if(!feedback||!rows)return;
+  feedback.textContent="Loading registered farmers...";
+  try {
+    const {data,error}=await supabaseClient.functions.invoke("admin-users",{body:{action:"list"}});
+    if(error)throw error;
+    if(!Array.isArray(data?.users))throw new Error("The admin service returned an unexpected response.");
+    const farmers=data.users.filter(account=>account.role==="farmer");
+    rows.innerHTML=farmers.length?farmers.map(account=>{
+      const location=[account.district,account.sector,account.cell,account.village].filter(Boolean).join(", ")||"Not provided";
+      return `<tr><td><strong>${escapeHtml(account.name||"Name not provided")}</strong></td><td>${escapeHtml(account.email||"")}</td><td>${escapeHtml(account.phone||"Not provided")}</td><td>${escapeHtml(location)}</td><td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td><td>${escapeHtml(formatAdminDate(account.createdAt))}</td></tr>`;
+    }).join(""):`<tr><td colspan="6">No online farmer accounts registered yet.</td></tr>`;
+    feedback.textContent=`${farmers.length} registered farmer account${farmers.length===1?"":"s"} loaded.`;
+  } catch(error) {
+    feedback.textContent="Could not load registered farmers: "+error.message;
+    rows.innerHTML=`<tr><td colspan="6">Registered farmer list unavailable.</td></tr>`;
+  }
 }
 function schedules() {
   const visible=session.role==="farmer"?db.schedules.filter(s=>s.farmerId===session.farmerId):db.schedules;
@@ -1055,7 +1098,7 @@ function openModal(type,id){
     title=session.role==="farmer"?"Request product storage":"Record produce delivery";
     const farmerField=session.role==="farmer"?"":`<div class="field"><label>Farmer ID *</label><select id="mFarmer">${db.farmers.map(f=>`<option value="${f.id}">${f.code} - ${f.name}</option>`).join("")}</select></div>`;
     const centreField=session.role==="farmer"
-      ?`<div class="field"><label for="mCentre">Collection centre *</label><input id="mCentre" maxlength="120" placeholder="Enter collection centre" required></div>`
+      ?`<div class="field"><label for="mCentre">Company / collection centre where product is stored *</label><input id="mCentre" maxlength="120" placeholder="Enter company or collection centre" required></div>`
       :`<div class="field"><label for="mCentre">Collection centre *</label><select id="mCentre">${db.centres.map(c=>`<option>${escapeHtml(c.name)}</option>`).join("")}</select></div>`;
     const farmerQuantityField=session.role==="farmer"
       ?`<div class="field"><label for="mStorageQuantity">Quantity to store (kg) *</label><input id="mStorageQuantity" type="number" min="0.01" step="0.01" placeholder="For example, 25" required></div>`
@@ -1064,6 +1107,13 @@ function openModal(type,id){
       ?`<div class="delivery-fee-summary"><span>Estimated storage fee</span><strong id="mStorageFee">${money(0)}</strong><small>Calculated as requested kilograms × ${money(STORAGE_FEE_PER_KG)} per kg.</small></div>`
       :"";
     body=`<div class="form-grid">${farmerField}<div class="field"><label for="mCrop">Product type *</label><select id="mCrop" required><option>Irish potatoes</option><option>Maize</option><option>Beans</option><option>Vegetables</option><option>Rice</option><option>Sorghum</option><option>Other</option></select></div><div class="field"><label for="mVariety">Variety *</label><input id="mVariety" maxlength="120" value="Kinigi" required></div>${centreField}${farmerQuantityField}<div class="field"><label for="mDate">${session.role==="farmer"?"Planned delivery date *":"Delivery date *"}</label><input id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>${feeSummary}</div>`;
+  }else if(type==="storagePayment"){
+    const request=sharedDeliveryRequests.find(item=>item.id===id&&item.farmer_user_id===session.id);
+    if(!request||request.status!=="awaiting_approval"||!["unpaid","rejected"].includes(request.payment_status)){
+      return toast("This request is not waiting for payment details. Refresh and try again.");
+    }
+    title="Submit storage payment details";
+    body=`<input id="mStorageRequestId" type="hidden" value="${escapeHtml(request.id)}"><p>Storage fee for ${escapeHtml(request.crop)} (${Number(request.net_weight_kg).toLocaleString()} kg): <strong>${money(request.storage_fee_amount)}</strong></p><div class="form-grid"><div class="field"><label for="mStoragePaymentMethod">Payment method *</label><select id="mStoragePaymentMethod" required><option>Cash</option><option>Bank transfer</option><option>Mobile money</option></select></div><div class="field"><label for="mStoragePaymentReference">Transaction or receipt reference *</label><input id="mStoragePaymentReference" maxlength="120" required placeholder="Enter the payment reference"></div></div><p class="muted">Submit the reference after paying. An administrator will verify the payment before approving delivery.</p>`;
   }else if(type==="inspection"){
     title="Record quality inspection";
     body=`<div class="form-grid"><div class="field"><label>Delivery *</label><select id="mDelivery">${db.deliveries.map(d=>`<option value="${d.id}">${d.receipt} - ${d.farmerName}</option>`).join("")}</select></div><div class="field"><label>Quality grade *</label><select id="mGrade"><option>A</option><option>B</option><option>C</option></select></div><div class="field"><label>Accepted weight (kg) *</label><input id="mAccepted" type="number" min="0" value="190"></div><div class="field"><label>Rejected weight (kg) *</label><input id="mRejected" type="number" min="0" value="10"></div><div class="field"><label>Rejection reason</label><textarea id="mReason" placeholder="Required when rejected weight is above zero"></textarea></div><div class="field"><label>Net weight reference (kg)</label><input id="mNetRef" type="number" readonly></div></div>`;
@@ -1103,7 +1153,7 @@ function openModal(type,id){
       <div class="field"><label>Next visit date</label><input id="mSeedNextVisit" type="date"></div>
       <div class="field"><label>Observations *</label><textarea id="mSeedNotes" maxlength="1000" required placeholder="Crop condition, issues, or support needed"></textarea></div></div>`;
   }
-  const submitLabel=type==="farmerProfile"?"Submit for administrator":type==="delivery"&&session.role==="farmer"?"Send storage request":"Save";
+  const submitLabel=type==="farmerProfile"?"Submit for administrator":type==="delivery"&&session.role==="farmer"?"Send storage request":type==="storagePayment"?"Submit payment details":"Save";
   footer=`<button class="secondary-btn" data-action="closeModal">Cancel</button><button class="primary-btn" data-action="submitModal" data-type="${type}">${submitLabel}</button>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-header"><h3>${title}</h3><button class="modal-close" data-action="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div></div></div>`;
   if(type==="farmer"||type==="farmerProfile")bindLocationCascade(
@@ -1164,6 +1214,33 @@ async function submitSharedDeliveryRequest() {
   }
 }
 
+async function submitSharedDeliveryPayment() {
+  const id=m("mStorageRequestId");
+  const method=m("mStoragePaymentMethod");
+  const reference=m("mStoragePaymentReference").trim();
+  const request=sharedDeliveryRequests.find(item=>item.id===id);
+  if(!request||request.farmer_user_id!==session.id||request.status!=="awaiting_approval"||!["unpaid","rejected"].includes(request.payment_status)){
+    return toast("This request is no longer waiting for payment. Refresh and try again.");
+  }
+  if(!method||!reference)return toast("Enter the payment method and transaction or receipt reference");
+  try {
+    const {error}=await supabaseClient.from("farmer_delivery_requests")
+      .update({payment_method:method,payment_reference:reference,payment_status:"submitted"})
+      .eq("id",id).eq("status","awaiting_approval").in("payment_status",["unpaid","rejected"]).select("id").single();
+    if(error)throw error;
+    closeModal();
+    const refreshError=await refreshSharedData();
+    renderPage(currentPage);
+    if(refreshError){
+      toast(`Payment details submitted, but status refresh failed: ${refreshError.message}`);
+      return;
+    }
+    toast("Payment details submitted. The administrator will verify payment before approving delivery.");
+  } catch(error) {
+    toast("Could not submit payment details: "+error.message);
+  }
+}
+
 async function updateSharedDeliveryStatus(id,status) {
   const allowedTransitions={
     approve:{role:"admin",from:"awaiting_approval",to:"approved_awaiting_delivery"},
@@ -1174,6 +1251,7 @@ async function updateSharedDeliveryStatus(id,status) {
   if(!transition||session.role!==transition.role)return toast("You are not authorized to update this storage request");
   const request=sharedDeliveryRequests.find(item=>item.id===id);
   if(!request||request.status!==transition.from)return toast("This storage request has already changed. Refresh and try again.");
+  if(status==="approve"&&request.payment_status!=="verified")return toast("The storage payment must be verified before this request can be approved.");
   try {
     const {error}=await supabaseClient.from("farmer_delivery_requests")
       .update({status:transition.to}).eq("id",id).eq("status",transition.from).select("id").single();
@@ -1195,6 +1273,32 @@ async function updateSharedDeliveryStatus(id,status) {
   }
 }
 
+async function updateSharedDeliveryPaymentStatus(id,paymentStatus) {
+  if(session.role!=="admin"||!["verified","rejected"].includes(paymentStatus))return toast("You are not authorized to review this payment");
+  const request=sharedDeliveryRequests.find(item=>item.id===id);
+  if(!request||request.status!=="awaiting_approval"||request.payment_status!=="submitted")return toast("This payment has already changed. Refresh and try again.");
+  try {
+    const {error}=await supabaseClient.from("farmer_delivery_requests")
+      .update({payment_status:paymentStatus}).eq("id",id).eq("status","awaiting_approval").eq("payment_status","submitted").select("id").single();
+    if(error)throw error;
+    const refreshError=await refreshSharedData();
+    renderPage(currentPage);
+    if(refreshError){
+      toast(`Payment updated, but status refresh failed: ${refreshError.message}`);
+      return;
+    }
+    toast(paymentStatus==="verified"?"Payment verified. The request can now be approved.":"Payment rejected. The farmer has been notified to resubmit.");
+  } catch(error) {
+    toast("Could not review storage payment: "+error.message);
+  }
+}
+
+function verifySharedDeliveryPayment(id) {
+  return updateSharedDeliveryPaymentStatus(id,"verified");
+}
+function rejectSharedDeliveryPayment(id) {
+  return updateSharedDeliveryPaymentStatus(id,"rejected");
+}
 function approveSharedDelivery(id) {
   return updateSharedDeliveryStatus(id,"approve");
 }
@@ -1207,6 +1311,7 @@ async function confirmSharedDelivery(id) {
 
 function submitModal(type){
   if(type==="delivery"&&session.role==="farmer")return submitSharedDeliveryRequest();
+  if(type==="storagePayment")return submitSharedDeliveryPayment();
   let activityText="";
   if(type==="farmerProfile"){
     if(["mName","mPhone","mDistrict","mSector","mCell","mVillage","mCrops"].some(id=>!m(id))){
@@ -1320,6 +1425,7 @@ function bindActionButtons(root,page){
     if(a==="closeModal")closeModal();
     if(a==="submitModal")submitModal(el.dataset.type);
     if(a==="refreshAdminAccounts")loadAdminAccounts();
+    if(a==="refreshRegisteredFarmers")loadRegisteredFarmerAccounts();
     if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
     if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
     if(a==="deleteAdminFarmer")deleteAdminFarmer(el.dataset.id);
@@ -1327,6 +1433,9 @@ function bindActionButtons(root,page){
     if(a==="approveFarmerSubmission")approveFarmerSubmission(el.dataset.id);
     if(a==="confirmDelivery")confirmDelivery(el.dataset.id);
     if(a==="approveSharedDelivery")approveSharedDelivery(el.dataset.id);
+    if(a==="verifySharedDeliveryPayment")verifySharedDeliveryPayment(el.dataset.id);
+    if(a==="rejectSharedDeliveryPayment")rejectSharedDeliveryPayment(el.dataset.id);
+    if(a==="submitSharedDeliveryPayment")openModal("storagePayment",el.dataset.id);
     if(a==="markSharedProductSent")markSharedProductSent(el.dataset.id);
     if(a==="confirmSharedDelivery")confirmSharedDelivery(el.dataset.id);
     if(a==="approveOrder")approveOrder(el.dataset.id);
@@ -1357,6 +1466,7 @@ function bindPageActions(page){
     if(document.getElementById("deliveryStatus"))document.getElementById("deliveryStatus").onchange=filterDeliveries;
   }
   if(page==="users"&&session.role==="admin")loadAdminAccounts();
+  if(page==="farmers"&&session.role==="admin")loadRegisteredFarmerAccounts();
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
   const adminRoleFilter=document.getElementById("adminAccountRole");
