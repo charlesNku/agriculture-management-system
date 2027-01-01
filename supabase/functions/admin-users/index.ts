@@ -33,6 +33,7 @@ function accountSummary(user: User) {
   const requestedRole = user.user_metadata?.requested_role;
   const role = user.app_metadata?.role ||
     (requestedRole === "farmer" || requestedRole === "buyer" ? requestedRole : "");
+  const publicRequestedRoles = ["farmer", "buyer", "officer"];
   const farmerLocation = role === "farmer"
     ? {
       phone: user.user_metadata?.phone,
@@ -48,7 +49,7 @@ function accountSummary(user: User) {
     email: user.email,
     name: user.user_metadata?.full_name || user.user_metadata?.name || "",
     role,
-    requestedRole: !user.app_metadata?.role && requestedRole === "officer" ? "officer" : null,
+    requestedRole: publicRequestedRoles.includes(requestedRole) ? requestedRole : null,
     ...farmerLocation,
     disabled: isDisabled(user),
     emailVerified: Boolean(user.email_confirmed_at),

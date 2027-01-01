@@ -507,7 +507,7 @@ function startApp() {
     sharedRefreshErrorNotified=false;
     renderNav();
     if(currentPage==="farmers"&&session.role==="admin"){
-      loadRegisteredFarmerAccounts();
+      loadOnlineRegistrations(true);
     }
     if(!document.querySelector("#modalRoot .modal")&&["dashboard","deliveries"].includes(currentPage)){
       renderPage(currentPage);
@@ -646,9 +646,9 @@ function dashboard() {
     ${metric("Products to confirm",sharedDeliveryRequests.filter(request=>request.status==="awaiting_confirmation").length,"&#9878;","Marked as sent by farmers")}`;
   }
   const adminNotice=session.role==="admin"
-    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Review new farmer accounts and submitted storage payments below. Verify each payment before approving its request.</p><div class="header-actions"><button class="secondary-btn" data-action="navigatePage" data-page="farmers">Farmer management</button><button class="secondary-btn" data-action="navigatePage" data-page="deliveries">Review payments</button></div></div></section>`
+    ? `<section class="panel"><div class="panel-body"><strong>System administration</strong><p class="muted">Review new account registrations and submitted storage payments below. Verify each payment before approving its request.</p><div class="header-actions"><button class="secondary-btn" data-action="navigatePage" data-page="farmers">Farmer management</button><button class="secondary-btn" data-action="navigatePage" data-page="deliveries">Review payments</button></div></div></section>`
     : "";
-  const registrations=session.role==="admin"?onlineFarmerRegistrationsPanel():"";
+  const registrations=session.role==="admin"?onlineRegistrationsPanel():"";
   return pageHeader(session.role==="admin"?"Administrator dashboard":"Good morning, "+session.name.split(" ")[0],"Here's what is happening in your cooperative today.",
     `<button class="secondary-btn" data-action="exportCsv" data-report="dashboard">Download report</button><button class="primary-btn" data-action="openModal" data-modal="delivery">+ Record delivery</button>`)+
   adminNotice+registrations+`<div class="cards-grid">${cards}</div>`+systemInformation()+`
@@ -708,7 +708,7 @@ function buyerDashboard() {
 function farmers() {
   const submissions=db.farmerSubmissions||[];
   const pendingSubmissions=submissions.filter(submission=>submission.status==="Submitted");
-  const onlineRegistrations=session.role==="admin"?onlineFarmerRegistrationsPanel():"";
+  const onlineRegistrations=session.role==="admin"?onlineRegistrationsPanel(true):"";
   const submissionPanel=session.role==="admin"?`<section class="panel"><div class="panel-header"><div><h3>Farmer record submissions</h3><p>Information submitted by newly registered farmers.</p></div><span class="status orange">${pendingSubmissions.length} waiting</span></div>
     <div class="panel-body"><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Phone</th><th>District</th><th>Sector</th><th>Cell</th><th>Village</th><th>Crops</th><th>Status</th><th></th></tr></thead><tbody>${submissions.length?submissions.map(submission=>`<tr><td><strong>${escapeHtml(submission.name)}</strong></td><td>${escapeHtml(submission.phone)}</td><td>${escapeHtml(submission.district)}</td><td>${escapeHtml(submission.sector)}</td><td>${escapeHtml(submission.cell)}</td><td>${escapeHtml(submission.village)}</td><td>${escapeHtml(submission.crops)}</td><td><span class="status ${statusClass(submission.status)}">${escapeHtml(submission.status)}</span></td><td>${submission.status==="Submitted"?`<button class="table-action" data-action="approveFarmerSubmission" data-id="${escapeHtml(submission.id)}">Approve</button>`:""}</td></tr>`).join(""):`<tr><td colspan="9">No farmer record submissions yet.</td></tr>`}</tbody></table></div></div></section>`
     : "";
@@ -723,8 +723,13 @@ function deliveryTable(rows) {
   if(!rows.length) return `<div class="empty-state">No delivery records found</div>`;
   return `<table><thead><tr><th>Receipt</th><th>Farmer</th><th>Crop</th><th>Net kg</th><th>Accepted</th><th>Rejected</th><th>Amount due</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td><strong>${d.receipt}</strong></td><td>${escapeHtml(d.farmerName)}</td><td>${escapeHtml(d.crop)}</td><td>${d.net}</td><td>${d.accepted}</td><td>${d.rejected}</td><td>${money(d.amount)}</td><td><span class="status ${statusClass(d.status)}">${escapeHtml(d.status)}</span></td><td><button class="table-action" data-action="receipt" data-id="${d.id}">Receipt</button>${session.role==="admin"&&!d.receiptConfirmed&&d.status==="Awaiting confirmation"?` <button class="table-action" data-action="confirmDelivery" data-id="${d.id}">Confirm received</button>`:""}</td></tr>`).join("")}</tbody></table>`;
 }
-function onlineFarmerRegistrationsPanel() {
-  return `<section class="panel"><div class="panel-header"><div><h3>Online farmer registrations</h3><p>New farmer accounts appear here as soon as they register, even before they request product storage.</p></div><button class="secondary-btn" data-action="refreshRegisteredFarmers">Refresh</button></div><div class="panel-body"><div id="registeredFarmerFeedback" class="muted" role="status" aria-live="polite">Loading registered farmers...</div><div class="table-wrap"><table><thead><tr><th>Farmer</th><th>Email</th><th>Phone</th><th>Location</th><th>Email verified</th><th>Registered</th></tr></thead><tbody id="registeredFarmerRows"></tbody></table></div></div></section>`;
+function onlineRegistrationsPanel(farmersOnly=false) {
+  const title=farmersOnly?"Online farmer registrations":"Online registrations";
+  const description=farmersOnly
+    ?"New farmer accounts appear here as soon as they register, even before they request product storage."
+    :"Farmer, buyer, and officer registrations appear here as soon as users sign up.";
+  const roleColumn=farmersOnly?"":`<th>Requested as</th>`;
+  return `<section class="panel"><div class="panel-header"><div><h3>${title}</h3><p>${description}</p></div><button class="secondary-btn" data-action="refreshOnlineRegistrations" data-farmers-only="${farmersOnly}">Refresh</button></div><div class="panel-body"><div id="onlineRegistrationFeedback" class="muted" role="status" aria-live="polite">Loading online registrations...</div><div class="table-wrap"><table><thead><tr><th>${farmersOnly?"Farmer":"Name"}</th><th>Email</th>${roleColumn}<th>Phone</th><th>Location</th><th>Email verified</th><th>Registered</th></tr></thead><tbody id="onlineRegistrationRows"></tbody></table></div></div></section>`;
 }
 function farmerSubmissionForSession(){
   return (db.farmerSubmissions||[]).find(submission=>submission.userId===session.id);
@@ -771,24 +776,29 @@ function stock() {
   ${metric("Produce losses",db.losses.reduce((a,l)=>a+l.quantity,0)+" kg","&#9888;","Recorded losses")}</div>
   <section class="panel"><div class="panel-header"><h3>Produce batches</h3></div><div class="panel-body"><div class="table-wrap">${stockTable(db.batches)}</div></div></section>`;
 }
-async function loadRegisteredFarmerAccounts() {
-  const feedback=document.getElementById("registeredFarmerFeedback");
-  const rows=document.getElementById("registeredFarmerRows");
+async function loadOnlineRegistrations(farmersOnly=false) {
+  const feedback=document.getElementById("onlineRegistrationFeedback");
+  const rows=document.getElementById("onlineRegistrationRows");
   if(!feedback||!rows)return;
-  feedback.textContent="Loading registered farmers...";
+  feedback.textContent="Loading online registrations...";
   try {
     const {data,error}=await supabaseClient.functions.invoke("admin-users",{body:{action:"list"}});
     if(error)throw error;
     if(!Array.isArray(data?.users))throw new Error("The admin service returned an unexpected response.");
-    const farmers=data.users.filter(account=>account.role==="farmer");
-    rows.innerHTML=farmers.length?farmers.map(account=>{
+    const registrations=data.users.filter(account=>
+      ["farmer","buyer","officer"].includes(account.requestedRole)&&
+      (!farmersOnly||account.requestedRole==="farmer")
+    );
+    rows.innerHTML=registrations.length?registrations.map(account=>{
       const location=[account.district,account.sector,account.cell,account.village].filter(Boolean).join(", ")||"Not provided";
-      return `<tr><td><strong>${escapeHtml(account.name||"Name not provided")}</strong></td><td>${escapeHtml(account.email||"")}</td><td>${escapeHtml(account.phone||"Not provided")}</td><td>${escapeHtml(location)}</td><td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td><td>${escapeHtml(formatAdminDate(account.createdAt))}</td></tr>`;
-    }).join(""):`<tr><td colspan="6">No online farmer accounts registered yet.</td></tr>`;
-    feedback.textContent=`${farmers.length} registered farmer account${farmers.length===1?"":"s"} loaded.`;
+      const requestedRole=account.requestedRole[0].toUpperCase()+account.requestedRole.slice(1);
+      return `<tr><td><strong>${escapeHtml(account.name||"Name not provided")}</strong></td><td>${escapeHtml(account.email||"")}</td>${farmersOnly?"":`<td>${escapeHtml(requestedRole)}</td>`}<td>${escapeHtml(account.phone||"Not provided")}</td><td>${escapeHtml(location)}</td><td><span class="status ${account.emailVerified?"green":"orange"}">${account.emailVerified?"Verified":"Unverified"}</span></td><td>${escapeHtml(formatAdminDate(account.createdAt))}</td></tr>`;
+    }).join(""):`<tr><td colspan="${farmersOnly?6:7}">${farmersOnly?"No online farmer accounts registered yet.":"No online registrations yet."}</td></tr>`;
+    const registrationLabel=farmersOnly?"farmer account":"registration";
+    feedback.textContent=`${registrations.length} online ${registrationLabel}${registrations.length===1?"":"s"} loaded.`;
   } catch(error) {
-    feedback.textContent="Could not load registered farmers: "+error.message;
-    rows.innerHTML=`<tr><td colspan="6">Registered farmer list unavailable.</td></tr>`;
+    feedback.textContent=`Could not load ${farmersOnly?"online farmer accounts":"online registrations"}: ${error.message}`;
+    rows.innerHTML=`<tr><td colspan="${farmersOnly?6:7}">Online registration list unavailable.</td></tr>`;
   }
 }
 function schedules() {
@@ -1446,7 +1456,7 @@ function bindActionButtons(root,page){
     if(a==="closeModal")closeModal();
     if(a==="submitModal")submitModal(el.dataset.type);
     if(a==="refreshAdminAccounts")loadAdminAccounts();
-    if(a==="refreshRegisteredFarmers")loadRegisteredFarmerAccounts();
+    if(a==="refreshOnlineRegistrations")loadOnlineRegistrations(el.dataset.farmersOnly==="true");
     if(a==="saveAdminAccount")saveAdminAccount(el.dataset.id,false);
     if(a==="toggleAdminAccount")saveAdminAccount(el.dataset.id,true);
     if(a==="deleteAdminFarmer")deleteAdminFarmer(el.dataset.id);
@@ -1487,7 +1497,7 @@ function bindPageActions(page){
     if(document.getElementById("deliveryStatus"))document.getElementById("deliveryStatus").onchange=filterDeliveries;
   }
   if(page==="users"&&session.role==="admin")loadAdminAccounts();
-  if(["dashboard","farmers"].includes(page)&&session.role==="admin")loadRegisteredFarmerAccounts();
+  if(["dashboard","farmers"].includes(page)&&session.role==="admin")loadOnlineRegistrations(page==="farmers");
   const adminSearch=document.getElementById("adminAccountSearch");
   if(adminSearch)adminSearch.oninput=filterAdminAccounts;
   const adminRoleFilter=document.getElementById("adminAccountRole");
